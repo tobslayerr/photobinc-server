@@ -1,5 +1,17 @@
 {
   "version": 2,
+  "regions": ["sin1"],
+  "headers": [
+    {
+      "source": "/wp-json/photobooth/v1/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, proxy-revalidate"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/api/index.js" }
   ],
