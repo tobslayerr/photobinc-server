@@ -34,25 +34,80 @@
     .op-status { background: #111; color: #fff; border: 2px solid #111; padding: 8px 16px; font-family: 'Permanent Marker', cursive; font-size: 18px; border-radius: 8px; letter-spacing: 1px; }
     .status-red { color: #ff99c8; }
     .status-cyan { color: #90dbf4; }
-    .op-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px; margin-bottom: 48px; }
+    .op-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 28px; margin-bottom: 48px; }
     .op-card {
       background: #fff; border: 4px solid #111; box-shadow: 6px 6px 0px #111;
       display: flex; flex-direction: column; border-radius: 12px; transition: transform 0.2s, box-shadow 0.2s; overflow: hidden;
     }
     .op-card:hover { transform: translateY(-4px); box-shadow: 8px 8px 0px #111; }
+    .op-card-multi { border-color: #111; box-shadow: 6px 6px 0px #ec4899; }
     .op-card-header {
-      padding: 10px 15px; border-bottom: 3px solid #111; font-family: 'Permanent Marker', cursive; font-size: 15px;
-      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 15px; border-bottom: 3px solid #111; font-family: 'Permanent Marker', cursive; font-size: 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
     .bg-yellow { background: #fcf6bd; }
     .bg-cyan { background: #90dbf4; }
-    .op-card-badge { background: #fff; border: 2px solid #111; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-family: sans-serif; font-weight: bold; }
-    .op-card-img-wrap { padding: 14px; background: #fafafa; border-bottom: 2px dashed #ccc; }
+    .bg-pink { background: #fbcfe8; }
+    .op-card-badge { background: #fff; border: 2px solid #111; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-family: sans-serif; font-weight: 800; white-space: nowrap; }
+    .badge-addon { background: #fef08a; color: #854d0e; }
+    .badge-multi { background: #ff4d6d; color: #fff; }
+    .op-card-img-wrap { padding: 14px; background: #fafafa; border-bottom: 2px dashed #ccc; position: relative; }
     .op-card-img { width: 100%; height: 200px; background: #fff; border: 2px solid #111; object-fit: contain; padding: 5px; border-radius: 8px; display: block; }
-    .op-card-body { padding: 20px; flex-grow: 1; display: flex; flex-direction: column; text-align: center; }
-    .op-pkg { font-family: 'Permanent Marker', cursive; font-size: 20px; margin: 0 0 5px; text-transform: uppercase; color: #111; }
-    .op-price { font-family: 'Permanent Marker', cursive; font-size: 30px; color: #ef4444; margin: 5px 0 15px; }
-    .op-frame-badge { font-size: 14px; font-weight: 700; background: #eee; display: inline-block; padding: 6px 12px; border: 2px solid #111; margin-bottom: 18px; border-radius: 6px; }
+    .op-img-qty-tag {
+      position: absolute; top: 20px; right: 20px;
+      background: #111; color: #fef08a; border: 2px solid #fff;
+      font-family: 'Permanent Marker', cursive; font-size: 13px;
+      padding: 4px 10px; border-radius: 8px; box-shadow: 3px 3px 0 rgba(0,0,0,0.35);
+    }
+    .op-card-body { padding: 18px; flex-grow: 1; display: flex; flex-direction: column; text-align: center; }
+    .op-pkg { font-family: 'Permanent Marker', cursive; font-size: 19px; margin: 0 0 6px; text-transform: uppercase; color: #111; }
+    .op-price { font-family: 'Permanent Marker', cursive; font-size: 30px; color: #ef4444; margin: 4px 0 8px; }
+    .op-price-meta {
+      font-family: sans-serif; font-size: 12px; font-weight: 700; color: #475569;
+      margin-bottom: 12px; line-height: 1.5;
+    }
+    .op-voucher-pill {
+      display: inline-block; background: #dcfce7; color: #166534; border: 1.5px solid #16a34a;
+      padding: 2px 8px; border-radius: 99px; font-size: 11px; font-family: sans-serif; font-weight: 800; margin-top: 3px;
+    }
+    .op-qty-banner {
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 12px; border: 2.5px solid #111; border-radius: 8px;
+      font-family: sans-serif; font-weight: 800; font-size: 13px; margin-bottom: 10px;
+    }
+    .qty-single { background: #f1f5f9; color: #0f172a; }
+    .qty-multi { background: #fef08a; color: #9a3412; box-shadow: 3px 3px 0 #111; }
+    .op-frame-badge { font-size: 13.5px; font-weight: 700; background: #eee; display: inline-block; padding: 5px 11px; border: 2px solid #111; margin-bottom: 14px; border-radius: 6px; }
+
+    /* Checklist Per Cetakan (Qty >= 2) */
+    .print-steps-box {
+      background: #f8fafc; border: 2.5px solid #111; border-radius: 10px;
+      padding: 10px; margin-bottom: 14px; text-align: left;
+    }
+    .print-steps-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-family: sans-serif; font-size: 12px; font-weight: 800; color: #0f172a;
+      margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1.5px dashed #cbd5e1;
+    }
+    .print-steps-progress {
+      background: #111; color: #34d399; padding: 2px 8px; border-radius: 99px; font-size: 11px;
+    }
+    .print-steps-list {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px;
+    }
+    .step-chip-btn {
+      font-family: sans-serif; font-weight: 800; font-size: 12px;
+      border: 2px solid #111; border-radius: 8px; padding: 7px 8px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;
+      transition: 0.15s; box-shadow: 2px 2px 0 #111;
+    }
+    .step-chip-btn:active { transform: translate(1px, 1px); box-shadow: 0 0 0 #111; }
+    .step-chip-btn:disabled { opacity: 0.6; cursor: wait; }
+    .step-todo { background: #fff; color: #0f172a; }
+    .step-todo:hover { background: #fef08a; }
+    .step-done { background: #d0f4de; color: #065f46; border-color: #059669; box-shadow: 2px 2px 0 #059669; }
+    .step-done:hover { background: #bbf7d0; }
+
     .btn-group { display: flex; gap: 8px; margin-top: auto; flex-wrap: wrap; }
     .btn-group-vertical { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
     .op-btn {
@@ -109,6 +164,22 @@
       return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
 
+    // Pastikan URL cetak selalu mengambil file asli 100% tanpa kompresi, resize, atau sharpen dari CDN
+    function ensureFullOriginalUrl(rawUrl) {
+      if (!rawUrl) return '';
+      try {
+        const u = new URL(rawUrl, window.location.origin);
+        if (u.hostname.includes('imagekit.io')) {
+          u.searchParams.set('tr', 'orig-true');
+          u.searchParams.delete('ik-attachment');
+          return u.toString();
+        }
+        return u.toString();
+      } catch (_) {
+        return rawUrl;
+      }
+    }
+
     let lastPaymentSig = null;
     let lastQueueSig = null;
 
@@ -120,29 +191,53 @@
         const container = document.getElementById('op-payment-container');
 
         const list = (data.success && Array.isArray(data.data)) ? data.data : [];
-        const sig = list.map(i => i.order_id + '|' + i.amount).join(';;');
+        const sig = list.map(i => `${i.order_id}|${i.amount}|${i.print_qty || 1}|${i.is_addon ? 1 : 0}`).join(';;');
         if (sig === lastPaymentSig) return;
         lastPaymentSig = sig;
 
         if (list.length > 0) {
           document.getElementById('op-pay-counter').innerHTML = `<span class="status-red">${list.length}</span> Menunggu`;
-          container.innerHTML = list.map(item => `
-            <div class="op-card">
-              <div class="op-card-header bg-yellow">
-                <span>ORDER #${escHtml(item.order_id)}</span>
-                <span class="op-card-badge"><i class="ri-time-line"></i> Validasi</span>
-              </div>
-              <div class="op-card-body">
-                <h3 class="op-pkg">PAKET ${escHtml(item.package_name)}</h3>
-                <div class="op-price">Rp ${parseInt(item.amount, 10).toLocaleString('id-ID')}</div>
-                <div class="btn-group">
-                  <button class="op-btn btn-green" onclick="admitPayment('${escHtml(item.order_id)}', 'qris')"><i class="ri-qr-code-line"></i> QRIS</button>
-                  <button class="op-btn btn-yellow" onclick="admitPayment('${escHtml(item.order_id)}', 'cash')"><i class="ri-money-dollar-circle-line"></i> CASH</button>
-                  <button class="op-btn btn-red" onclick="rejectPayment('${escHtml(item.order_id)}')"><i class="ri-close-line"></i> TOLAK</button>
+          container.innerHTML = list.map(item => {
+            const qty = Math.max(1, parseInt(item.print_qty || 1, 10));
+            const isMulti = qty > 1;
+            const qtyLabel = item.qty_label || (qty + ' Lembar');
+            const amount = parseInt(item.amount || 0, 10);
+            const discount = parseInt(item.discount_amount || 0, 10);
+            const originalAmt = parseInt(item.original_amount || amount, 10);
+
+            const voucherHtml = (item.voucher_code && discount > 0)
+              ? `<div class="op-price-meta">
+                   Subtotal: <span style="text-decoration:line-through;">Rp ${originalAmt.toLocaleString('id-ID')}</span><br/>
+                   <span class="op-voucher-pill"><i class="ri-coupon-3-fill"></i> ${escHtml(item.voucher_code)} (−Rp ${discount.toLocaleString('id-ID')})</span>
+                 </div>`
+              : (item.unit_price && qty > 1
+                  ? `<div class="op-price-meta">${qty} × Rp ${parseInt(item.unit_price, 10).toLocaleString('id-ID')}</div>`
+                  : '');
+
+            return `
+              <div class="op-card ${isMulti ? 'op-card-multi' : ''}">
+                <div class="op-card-header ${item.is_addon ? 'bg-pink' : 'bg-yellow'}">
+                  <span>ORDER #${escHtml(item.order_id)}</span>
+                  <span class="op-card-badge ${item.is_addon ? 'badge-addon' : ''}">
+                    ${item.is_addon ? '<i class="ri-repeat-line"></i> Cetak Ulang' : '<i class="ri-time-line"></i> Validasi'}
+                  </span>
+                </div>
+                <div class="op-card-body">
+                  <h3 class="op-pkg">PAKET ${escHtml(item.package_name)}</h3>
+                  <div class="op-qty-banner ${isMulti ? 'qty-multi' : 'qty-single'}">
+                    <i class="ri-file-copy-2-fill"></i> QTY: ${escHtml(qtyLabel)}
+                  </div>
+                  <div class="op-price">Rp ${amount.toLocaleString('id-ID')}</div>
+                  ${voucherHtml}
+                  <div class="btn-group">
+                    <button class="op-btn btn-green" onclick="admitPayment('${escHtml(item.order_id)}', 'qris')"><i class="ri-qr-code-line"></i> QRIS</button>
+                    <button class="op-btn btn-yellow" onclick="admitPayment('${escHtml(item.order_id)}', 'cash')"><i class="ri-money-dollar-circle-line"></i> CASH</button>
+                    <button class="op-btn btn-red" onclick="rejectPayment('${escHtml(item.order_id)}')"><i class="ri-close-line"></i> TOLAK</button>
+                  </div>
                 </div>
               </div>
-            </div>
-          `).join('');
+            `;
+          }).join('');
         } else {
           document.getElementById('op-pay-counter').innerHTML = `<span class="status-red">0</span> Menunggu`;
           container.innerHTML = '<div class="op-empty"><i class="ri-shield-check-fill" style="font-size:40px; display:block; color:#00E676; margin-bottom:10px;"></i>Semua order manual telah disetujui.</div>';
@@ -173,6 +268,44 @@
       fetchPayments();
     }
 
+    function renderPrintStepsHtml(item) {
+      const qty = Math.max(1, parseInt(item.print_qty || 1, 10));
+      if (qty <= 1) return '';
+
+      const steps = Array.isArray(item.printed_steps) && item.printed_steps.length === qty
+        ? item.printed_steps
+        : Array.from({ length: qty }, (_, idx) => idx < (item.printed_count || 0));
+
+      const doneCount = steps.filter(Boolean).length;
+      const remaining = Math.max(0, qty - doneCount);
+
+      const buttonsHtml = steps.map((isDone, idx) => {
+        const num = idx + 1;
+        return `
+          <button
+            type="button"
+            class="step-chip-btn ${isDone ? 'step-done' : 'step-todo'}"
+            onclick="togglePrintStep(this, '${escHtml(item.order_id)}', ${idx}, ${qty}, ${doneCount}, ${isDone ? 'true' : 'false'})"
+          >
+            <i class="${isDone ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line'}"></i>
+            Cetakan ke-${num}
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="print-steps-box">
+          <div class="print-steps-head">
+            <span><i class="ri-list-check-2"></i> PROGRES CETAK</span>
+            <span class="print-steps-progress">${doneCount}/${qty} Selesai ${remaining > 0 ? `(Sisa ${remaining})` : ''}</span>
+          </div>
+          <div class="print-steps-list">
+            ${buttonsHtml}
+          </div>
+        </div>
+      `;
+    }
+
     async function fetchQueue() {
       try {
         const res = await fetch('/operator/api/print-queue?nocache=' + Date.now(), { cache: 'no-store' });
@@ -181,40 +314,68 @@
         const container = document.getElementById('op-queue-container');
 
         const list = (data.success && Array.isArray(data.data)) ? data.data : [];
-        const sig = list.map(i => i.order_id + '|' + i.print_url).join(';;');
+        const sig = list.map(i => {
+          const st = Array.isArray(i.printed_steps) ? i.printed_steps.map(v => v ? '1' : '0').join('') : '';
+          return `${i.order_id}|${i.print_url}|${i.print_qty || 1}|${i.printed_count || 0}|${st}`;
+        }).join(';;');
+
         if (sig === lastQueueSig) return;
         lastQueueSig = sig;
 
         if (list.length > 0) {
-          document.getElementById('op-counter').innerHTML = `Sisa Antrean: <span class="status-cyan">${list.length}</span>`;
-          container.innerHTML = list.map(item => `
-            <div class="op-card" id="card-${escHtml(item.order_id)}">
-              <div class="op-card-header bg-cyan">
-                <span>ORDER #${escHtml(item.order_id)}</span>
-                <span class="op-card-badge"><i class="ri-printer-fill"></i> Antre</span>
-              </div>
-              <div class="op-card-img-wrap">
-                <img
-                  src="${escHtml(item.thumb_url || item.print_url)}"
-                  onerror="this.onerror=null; this.src='${escHtml(item.print_url)}';"
-                  class="op-card-img"
-                  alt="Preview Cetak"
-                />
-              </div>
-              <div class="op-card-body">
-                <h3 class="op-pkg">${escHtml(item.package_name)}</h3>
-                <div><span class="op-frame-badge">${escHtml(item.frame_info)}</span></div>
-                <div class="btn-group-vertical">
-                  <button class="op-btn btn-cyan" onclick="printPhoto(this, '${escHtml(item.order_id)}', '${escHtml(item.print_url)}', '${escHtml(item.package_name)}')">
-                    <i class="ri-printer-line"></i> CETAK SEKARANG
-                  </button>
-                  <button class="op-btn btn-white" onclick="markAsPrinted('${escHtml(item.order_id)}')">
-                    <i class="ri-check-line"></i> TANDAI SELESAI
-                  </button>
+          const totalRemainingSheets = list.reduce((acc, i) => {
+            const qty = Math.max(1, parseInt(i.print_qty || 1, 10));
+            const done = Math.max(0, parseInt(i.printed_count || 0, 10));
+            return acc + Math.max(1, qty - done);
+          }, 0);
+
+          document.getElementById('op-counter').innerHTML =
+            `Sisa Antrean: <span class="status-cyan">${list.length} Order (${totalRemainingSheets} Lbr)</span>`;
+
+          container.innerHTML = list.map(item => {
+            const qty = Math.max(1, parseInt(item.print_qty || 1, 10));
+            const isMulti = qty > 1;
+            const qtyLabel = item.qty_label || (qty + ' Lembar');
+            const stepsHtml = renderPrintStepsHtml(item);
+
+            return `
+              <div class="op-card ${isMulti ? 'op-card-multi' : ''}" id="card-${escHtml(item.order_id)}">
+                <div class="op-card-header ${item.is_addon ? 'bg-pink' : 'bg-cyan'}">
+                  <span>ORDER #${escHtml(item.order_id)}</span>
+                  <span class="op-card-badge ${isMulti ? 'badge-multi' : ''}">
+                    ${isMulti
+                      ? `<i class="ri-file-copy-2-fill"></i> ${qty}x CETAK`
+                      : (item.is_addon ? '<i class="ri-repeat-line"></i> Cetak Ulang' : '<i class="ri-printer-fill"></i> Antre')}
+                  </span>
+                </div>
+                <div class="op-card-img-wrap">
+                  ${isMulti ? `<div class="op-img-qty-tag">CETAK ${qty} LEMBAR!</div>` : ''}
+                  <img
+                    src="${escHtml(item.thumb_url || item.print_url)}"
+                    onerror="this.onerror=null; this.src='${escHtml(item.print_url)}';"
+                    class="op-card-img"
+                    alt="Preview Cetak"
+                  />
+                </div>
+                <div class="op-card-body">
+                  <h3 class="op-pkg">${escHtml(item.package_name)}</h3>
+                  <div class="op-qty-banner ${isMulti ? 'qty-multi' : 'qty-single'}">
+                    <i class="ri-printer-cloud-fill"></i> ${escHtml(qtyLabel)}
+                  </div>
+                  <div><span class="op-frame-badge">${escHtml(item.frame_info)}</span></div>
+                  ${stepsHtml}
+                  <div class="btn-group-vertical">
+                    <button class="op-btn btn-cyan" onclick="printPhoto(this, '${escHtml(item.order_id)}', '${escHtml(item.print_url)}', '${escHtml(item.package_name)}')">
+                      <i class="ri-printer-line"></i> CETAK SEKARANG
+                    </button>
+                    <button class="op-btn btn-white" onclick="markAsPrinted('${escHtml(item.order_id)}', ${qty})">
+                      <i class="ri-check-double-line"></i> ${isMulti ? `TANDAI SEMUA (${qty} LBR) SELESAI` : 'TANDAI SELESAI'}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          `).join('');
+            `;
+          }).join('');
         } else {
           document.getElementById('op-counter').innerHTML = `Sisa Antrean: <span class="status-cyan">0</span>`;
           container.innerHTML = '<div class="op-empty"><i class="ri-check-double-line" style="font-size:40px; display:block; color:#00E676; margin-bottom:10px;"></i>Tidak ada antrean cetak baru.</div>';
@@ -222,8 +383,44 @@
       } catch (e) { console.error(e); }
     }
 
-    async function markAsPrinted(orderId) {
-      if (!confirm('Pastikan foto sudah tercetak sempurna. File cetak akan langsung dihapus dari storage ImageKit. Lanjutkan?')) return;
+    async function togglePrintStep(btnEl, orderId, stepIndex, totalQty, currentDoneCount, isCurrentlyDone) {
+      const willCompleteOrder = !isCurrentlyDone && (currentDoneCount + 1 >= totalQty);
+      if (willCompleteOrder) {
+        if (!confirm(`Ini cetakan terakhir (ke-${stepIndex + 1} dari ${totalQty}). Tandai seluruh order #${orderId} selesai dan keluarkan dari antrean?`)) {
+          return;
+        }
+      }
+
+      btnEl.disabled = true;
+      try {
+        const res = await fetch('/operator/api/mark-printed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            order_id: orderId,
+            step_index: stepIndex,
+            completed: !isCurrentlyDone
+          })
+        });
+        const json = await res.json();
+        if (!json.success) {
+          alert(json.message || 'Gagal memperbarui status cetakan.');
+          btnEl.disabled = false;
+          return;
+        }
+        lastQueueSig = null;
+        fetchQueue();
+      } catch (e) {
+        alert('Koneksi gagal saat memperbarui progres cetakan.');
+        btnEl.disabled = false;
+      }
+    }
+
+    async function markAsPrinted(orderId, totalQty = 1) {
+      const msg = totalQty > 1
+        ? `Pastikan SELURUH ${totalQty} lembar cetakan untuk order #${orderId} sudah tercetak sempurna. Selesaikan order ini?`
+        : 'Pastikan foto sudah tercetak sempurna. Tandai selesai dan keluarkan dari antrean?';
+      if (!confirm(msg)) return;
       try {
         const res = await fetch('/operator/api/mark-printed', {
           method: 'POST',
@@ -244,61 +441,151 @@
 
     function printPhoto(btnEl, orderId, url, pkgName) {
       const origHtml = btnEl.innerHTML;
-      btnEl.innerHTML = '<i class="ri-loader-4-line spin-anim"></i> MEMUAT FOTO...';
+      btnEl.innerHTML = '<i class="ri-loader-4-line spin-anim"></i> MEMUAT FULL QUALITY...';
       btnEl.disabled = true;
+
+      const fullQualityUrl = ensureFullOriginalUrl(url);
+      const isStrip = !String(pkgName || '').toLowerCase().includes('news');
+
+      const resetBtn = () => {
+        btnEl.innerHTML = origHtml;
+        btnEl.disabled = false;
+      };
 
       const preloader = new Image();
       preloader.onload = function() {
-        btnEl.innerHTML = origHtml;
-        btnEl.disabled = false;
-
         const oldFrame = document.getElementById('pb-print-frame');
         if (oldFrame) oldFrame.remove();
 
         const printFrame = document.createElement('iframe');
         printFrame.id = 'pb-print-frame';
-        printFrame.style.cssText = 'position:fixed;top:-9999px;left:-9999px;border:none;width:1px;height:1px;';
+        printFrame.style.cssText = 'position:fixed;top:-9999px;left:-9999px;border:none;width:1px;height:1px;opacity:0;pointer-events:none;';
         document.body.appendChild(printFrame);
 
         const doc = printFrame.contentWindow.document;
-        const isStrip = pkgName.toLowerCase().includes('strip');
-        const pageW = isStrip ? '102mm' : '210mm';
-        const pageH = isStrip ? '152mm' : '297mm';
-        const safeW = isStrip ? '96mm' : '204mm';
-        const safeH = isStrip ? '131mm' : '276mm';
-        const cutGuideStyle = isStrip ? 'border: 1px dashed #ccc;' : 'display: none;';
+
+        // Strip: Borderless 4R penuh (4in x 6in = 101.6mm x 152.4mm, rasio pas 2:3), 0 margin, tanpa sharpening
+        // Newspaper: A4 (210mm x 297mm), tanpa sharpening
+        const printStyle = isStrip
+          ? `
+            @page {
+              size: 4in 6in;
+              margin: 0 !important;
+            }
+            * {
+              margin: 0 !important;
+              padding: 0 !important;
+              border: 0 !important;
+              box-sizing: border-box !important;
+            }
+            html, body {
+              width: 4in !important;
+              height: 6in !important;
+              overflow: hidden !important;
+              background: #fff !important;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            .print-sheet {
+              width: 4in !important;
+              height: 6in !important;
+              overflow: hidden !important;
+              position: relative !important;
+              background: #fff !important;
+            }
+            #print-img {
+              width: 100% !important;
+              height: 100% !important;
+              object-fit: cover !important;
+              object-position: center center !important;
+              display: block !important;
+              image-rendering: auto !important;
+              filter: none !important;
+            }
+          `
+          : `
+            @page {
+              size: 210mm 297mm;
+              margin: 0 !important;
+            }
+            * {
+              margin: 0 !important;
+              padding: 0 !important;
+              box-sizing: border-box !important;
+            }
+            html, body {
+              width: 210mm !important;
+              height: 297mm !important;
+              overflow: hidden !important;
+              background: #fff !important;
+              display: flex !important;
+              justify-content: center !important;
+              align-items: center !important;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            .print-sheet {
+              width: 204mm !important;
+              height: 288mm !important;
+              position: relative !important;
+              background: #fff !important;
+            }
+            #print-img {
+              width: 100% !important;
+              height: 100% !important;
+              object-fit: contain !important;
+              display: block !important;
+              image-rendering: auto !important;
+              filter: none !important;
+            }
+          `;
 
         doc.open();
         doc.write(`<!DOCTYPE html><html><head><title>Print ${escHtml(orderId)}</title>
-          <style>
-            @page { size: ${pageW} ${pageH}; margin: 0 !important; }
-            html, body {
-              margin: 0 !important; padding: 0 !important; background: #fff !important;
-              width: ${pageW} !important; height: ${pageH} !important; overflow: hidden;
-              display: flex; justify-content: center; align-items: flex-start;
-            }
-            .print-box-mutlak { width: ${safeW} !important; height: ${safeH} !important; margin-top: 3mm !important; position: relative; background: #fff; }
-            img { width: 100% !important; height: 100% !important; object-fit: contain !important; display: block !important; }
-            .cut-guide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; ${cutGuideStyle} pointer-events: none; box-sizing: border-box; }
-          </style>
+          <style>${printStyle}</style>
         </head><body>
-          <div class="print-box-mutlak"><img src="${url}" id="print-img"><div class="cut-guide"></div></div>
+          <div class="print-sheet"><img src="${escHtml(fullQualityUrl)}" id="print-img" decoding="sync" /></div>
         </body></html>`);
         doc.close();
 
-        setTimeout(() => {
-          try { printFrame.contentWindow.focus(); printFrame.contentWindow.print(); } catch (e) {}
-        }, 500);
+        const triggerIframePrint = () => {
+          resetBtn();
+          setTimeout(() => {
+            try {
+              printFrame.contentWindow.focus();
+              printFrame.contentWindow.print();
+            } catch (e) {}
+          }, 150);
+        };
+
+        const iframeImg = doc.getElementById('print-img');
+        if (iframeImg) {
+          const waitDecode = () => {
+            if (typeof iframeImg.decode === 'function') {
+              iframeImg.decode().then(triggerIframePrint).catch(triggerIframePrint);
+            } else {
+              triggerIframePrint();
+            }
+          };
+
+          if (iframeImg.complete && iframeImg.naturalWidth > 0) {
+            waitDecode();
+          } else {
+            iframeImg.onload = waitDecode;
+            iframeImg.onerror = triggerIframePrint;
+          }
+        } else {
+          triggerIframePrint();
+        }
       };
 
       preloader.onerror = function() {
-        btnEl.innerHTML = origHtml;
-        btnEl.disabled = false;
+        resetBtn();
         alert('Gagal memuat gambar full resolusi untuk cetak. Gambar akan dibuka di tab baru.');
-        window.open(url, '_blank');
+        window.open(fullQualityUrl, '_blank');
       };
 
-      preloader.src = url;
+      preloader.src = fullQualityUrl;
     }
 
     setInterval(fetchPayments, 3000);

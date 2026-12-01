@@ -108,7 +108,7 @@ exports.getSalesPage = async (req, res) => {
     const [transactions, allFrames, allLunasFrames] = await Promise.all([
       Transaction.find(query).sort({ created_at_wib: 1 }).lean(),
       Frame.find({}).lean(),
-      Transaction.find({ status: 'lunas', frame_info: { $ne: '' } }).select('frame_info package_name').lean(),
+      Transaction.find({ status: 'lunas', frame_info: { $ne: '' } }).select('frame_info package_name print_qty').lean(),
     ]);
 
     const frameMap = new Map(allFrames.map((f) => [`${f.type}_${f.original_id}`, f]));
@@ -130,7 +130,10 @@ exports.getSalesPage = async (req, res) => {
         });
       }
 
-      const isAddon = Boolean(row.parent_order_id && row.parent_order_id !== row.order_id);
+      const isAddon = Boolean(
+        row.is_addon || (row.parent_order_id && row.parent_order_id !== row.order_id)
+      );
+      const printQty = Math.max(1, toInt(row.print_qty, 1));
       const basePkg = normalizeBasePackage(row.package_name);
       const mapped = resolveMappedFrame(row.frame_info, row.package_name, frameMap);
 
@@ -142,21 +145,27 @@ exports.getSalesPage = async (req, res) => {
         link: row.media_link || '',
         files: row.all_files ? row.all_files.split(',').map((s) => s.trim()).filter(Boolean) : [],
         is_addon: isAddon,
+        print_qty: printQty,
+        printed_count: toInt(row.printed_count, 0),
         print_status: row.print_status || 0,
+        unit_price: Number(row.unit_price || 0),
+        discount_amount: Number(row.discount_amount || 0),
+        voucher_code: row.voucher_code || '',
+        amount: Number(row.amount || 0),
         payment_method: String(row.payment_method || 'QRIS').toUpperCase(),
       });
       group.total += Number(row.amount || 0);
       totalRevenue += Number(row.amount || 0);
 
       if (isAddon) {
-        if (chartAddons[basePkg] !== undefined) chartAddons[basePkg]++;
+        if (chartAddons[basePkg] !== undefined) chartAddons[basePkg] += printQty;
       } else {
-        if (chartPackages[basePkg] !== undefined) chartPackages[basePkg]++;
+        if (chartPackages[basePkg] !== undefined) chartPackages[basePkg] += printQty;
       }
 
       if (row.frame_info) {
         const fKey = mapped.label.toUpperCase();
-        chartFrames[fKey] = (chartFrames[fKey] || 0) + 1;
+        chartFrames[fKey] = (chartFrames[fKey] || 0) + printQty;
       }
     }
 
@@ -169,7 +178,7 @@ exports.getSalesPage = async (req, res) => {
       if (!favMap.has(mapped.key)) {
         favMap.set(mapped.key, { label: mapped.label, url: mapped.url, qty: 0 });
       }
-      favMap.get(mapped.key).qty++;
+      favMap.get(mapped.key).qty += Math.max(1, toInt(row.print_qty, 1));
     }
     const favoriteFrames = Array.from(favMap.values()).sort((a, b) => b.qty - a.qty);
 
@@ -212,21 +221,26 @@ exports.exportSalesExcel = async (req, res) => {
       '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>' +
       '<table border="1" style="font-family: Arial, sans-serif; font-size: 12px;">' +
       '<tr style="background-color:#1e293b; color:#ffffff; font-weight:bold; text-align:center;">' +
-      '<th>TANGGAL & WAKTU (WIB)</th><th>INVOICE ID</th><th>TIPE ORDER</th><th>PAKET</th>' +
-      '<th>METODE BAYAR</th><th>FRAME DIPILIH</th><th>HARGA</th><th>LINK ALBUM</th><th>DAFTAR FILE MEDIA</th></tr>';
+      '<th>TANGGAL & WAKTU (WIB)</th><th>INVOICE ID</th><th>TIPE ORDER</th><th>PAKET</th><th>QTY CETAK</th>' +
+      '<th>METODE BAYAR</th><th>FRAME DIPILIH</th><th>DISKON</th><th>HARGA TOTAL</th><th>LINK ALBUM</th><th>DAFTAR FILE MEDIA</th></tr>';
 
     for (const row of transactions) {
-      const isAddon = Boolean(row.parent_order_id && row.parent_order_id !== row.order_id);
+      const isAddon = Boolean(
+        row.is_addon || (row.parent_order_id && row.parent_order_id !== row.order_id)
+      );
+      const printQty = Math.max(1, toInt(row.print_qty, 1));
       const bg = isAddon ? '#fef08a' : '#f8fafc';
       const mapped = resolveMappedFrame(row.frame_info, row.package_name, frameMap);
       const method = String(row.payment_method || 'QRIS').toUpperCase();
       html += `<tr style="background-color:${bg};">
         <td>${row.created_at_wib}</td>
         <td>${row.order_id}</td>
-        <td>${isAddon ? 'Addon' : 'Utama'}</td>
+        <td>${isAddon ? 'Addon Cetak Ulang' : 'Utama'}</td>
         <td>${String(row.package_name || '').toUpperCase()}</td>
+        <td style="text-align:center;">${printQty}</td>
         <td>${method}</td>
         <td>${mapped.label}</td>
+        <td>${Number(row.discount_amount || 0)}</td>
         <td>${row.amount}</td>
         <td>${row.media_link || ''}</td>
         <td>${String(row.all_files || '').replace(/,/g, ', ')}</td>
@@ -253,13 +267,53 @@ exports.deleteInvoice = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invoice tidak ditemukan.' });
     }
 
+    const orderIds = rows.map((r) => r.order_id);
+
+    // Cari seluruh transaksi LAIN yang tidak ikut dihapus agar file bersama (seperti saat menghapus Add-on saja) tidak terhapus
+    const otherTransactions = await Transaction.find({
+      order_id: { $nin: orderIds },
+    })
+      .select('print_file_id print_url all_files media_assets')
+      .lean();
+
+    const protectedFileIds = new Set();
+    const protectedFilenames = new Set();
+
+    const collectProtectedUrlName = (rawUrl) => {
+      if (!rawUrl) return;
+      try {
+        const base = path.basename(new URL(rawUrl).pathname).trim();
+        if (base) protectedFilenames.add(base);
+      } catch (_) {
+        const base = path.basename(String(rawUrl).split('?')[0]).trim();
+        if (base) protectedFilenames.add(base);
+      }
+    };
+
+    for (const ot of otherTransactions) {
+      if (ot.print_file_id) protectedFileIds.add(String(ot.print_file_id).trim());
+      if (ot.print_url) collectProtectedUrlName(ot.print_url);
+      if (ot.all_files) {
+        ot.all_files.split(',').forEach((f) => {
+          const clean = path.basename(f.trim());
+          if (clean) protectedFilenames.add(clean);
+        });
+      }
+      if (Array.isArray(ot.media_assets)) {
+        ot.media_assets.forEach((a) => {
+          if (a.fileId) protectedFileIds.add(String(a.fileId).trim());
+          if (a.filename) protectedFilenames.add(path.basename(a.filename.trim()));
+          if (a.url) collectProtectedUrlName(a.url);
+        });
+      }
+    }
+
     const fileItemsToDelete = [];
     const filenameSet = new Set();
-    const orderIds = rows.map((r) => r.order_id);
 
     const pushDeleteCandidate = (fileId, storageAccountId = '', url = '') => {
       const cleanId = String(fileId || '').trim();
-      if (!cleanId) return;
+      if (!cleanId || protectedFileIds.has(cleanId)) return;
       fileItemsToDelete.push({
         fileId: cleanId,
         storage_account_id: String(storageAccountId || '').trim(),
@@ -272,10 +326,10 @@ exports.deleteInvoice = async (req, res) => {
       try {
         const u = new URL(rawUrl);
         const base = path.basename(u.pathname).trim();
-        if (base) filenameSet.add(base);
+        if (base && !protectedFilenames.has(base)) filenameSet.add(base);
       } catch (_) {
         const base = path.basename(String(rawUrl).split('?')[0]).trim();
-        if (base) filenameSet.add(base);
+        if (base && !protectedFilenames.has(base)) filenameSet.add(base);
       }
     };
 
@@ -288,7 +342,10 @@ exports.deleteInvoice = async (req, res) => {
       if (Array.isArray(r.media_assets)) {
         for (const a of r.media_assets) {
           if (a.fileId) pushDeleteCandidate(a.fileId, a.storage_account_id, a.url);
-          if (a.filename) filenameSet.add(path.basename(a.filename.trim()));
+          if (a.filename) {
+            const clean = path.basename(a.filename.trim());
+            if (clean && !protectedFilenames.has(clean)) filenameSet.add(clean);
+          }
           if (a.url) addFilenameFromUrl(a.url);
         }
       }
@@ -296,7 +353,7 @@ exports.deleteInvoice = async (req, res) => {
       if (r.all_files) {
         r.all_files.split(',').forEach((f) => {
           const clean = path.basename(f.trim());
-          if (clean) filenameSet.add(clean);
+          if (clean && !protectedFilenames.has(clean)) filenameSet.add(clean);
         });
       }
 
@@ -309,7 +366,7 @@ exports.deleteInvoice = async (req, res) => {
               .split(',')
               .forEach((f) => {
                 const clean = path.basename(f.trim());
-                if (clean) filenameSet.add(clean);
+                if (clean && !protectedFilenames.has(clean)) filenameSet.add(clean);
               });
           }
         } catch (_) {}
@@ -318,34 +375,42 @@ exports.deleteInvoice = async (req, res) => {
 
     const filenames = Array.from(filenameSet);
 
-    // 1. Cari fileId + storage_account_id dari koleksi MediaAsset
     if (filenames.length > 0 || orderIds.length > 0) {
       const assets = await MediaAsset.find({
         $or: [{ filename: { $in: filenames } }, { order_id: { $in: orderIds } }],
       }).lean();
       assets.forEach((a) => {
+        const cleanName = a.filename ? path.basename(a.filename.trim()) : '';
+        if (cleanName && protectedFilenames.has(cleanName)) return;
         if (a.fileId) pushDeleteCandidate(a.fileId, a.storage_account_id, a.url);
-        if (a.filename) filenameSet.add(path.basename(a.filename.trim()));
+        if (cleanName) filenameSet.add(cleanName);
       });
     }
 
-    // 2. Sapu langsung ke seluruh akun ImageKit (Primary + Cadangan) jika ada file yg belum tercatat fileId-nya
     const setting = await Setting.getGlobal();
-    const resolvedFromIk = await findSessionFileIdsByNames(Array.from(filenameSet), setting);
+    const safeFilenamesToPurge = Array.from(filenameSet).filter((fn) => !protectedFilenames.has(fn));
+    const resolvedFromIk =
+      safeFilenamesToPurge.length > 0
+        ? await findSessionFileIdsByNames(safeFilenamesToPurge, setting)
+        : [];
+
     resolvedFromIk.forEach((item) => {
       if (typeof item === 'string') pushDeleteCandidate(item, 'primary', '');
       else if (item && item.fileId) pushDeleteCandidate(item.fileId, item.storage_account_id, '');
     });
 
-    // 3. Hapus seluruh file fisik di akun ImageKit masing-masing pemiliknya
-    const deleteResult = await deleteFileIds(fileItemsToDelete, setting);
+    const deleteResult =
+      fileItemsToDelete.length > 0
+        ? await deleteFileIds(fileItemsToDelete, setting)
+        : { deleted: 0, failed: [] };
 
-    // 4. Hapus catatan transaksi & MediaAsset di MongoDB
     await Promise.all([
       Transaction.deleteMany({ $or: [{ order_id: orderId }, { parent_order_id: orderId }] }),
-      MediaAsset.deleteMany({
-        $or: [{ filename: { $in: Array.from(filenameSet) } }, { order_id: { $in: orderIds } }],
-      }),
+      safeFilenamesToPurge.length > 0
+        ? MediaAsset.deleteMany({
+            filename: { $in: safeFilenamesToPurge },
+          })
+        : Promise.resolve(),
     ]);
 
     return res.json({
@@ -724,7 +789,6 @@ exports.addImageKitBackup = async (req, res) => {
       );
     }
 
-    // Validasi koneksi dulu sebelum menyimpan agar tidak memasukkan key salah
     await testImageKitAccount({ publicKey, privateKey, urlEndpoint });
 
     const setting = await Setting.getGlobal();

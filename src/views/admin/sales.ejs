@@ -5,7 +5,11 @@
     background: linear-gradient(135deg, #1e293b, #0f172a); color: #fff; padding: 28px 30px;
     border-radius: 14px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;
   }
-  .pb-revenue { font-size: 34px; font-weight: 900; color: #10b981; margin-top: 4px; }
+  .pb-header-stats { display: flex; gap: 26px; align-items: center; flex-wrap: wrap; }
+  .pb-stat-block { text-align: right; }
+  .pb-stat-label { font-size: 11.5px; font-weight: 700; color: #94a3b8; letter-spacing: 1px; text-transform: uppercase; }
+  .pb-revenue { font-size: 32px; font-weight: 900; color: #10b981; margin-top: 3px; }
+  .pb-sheets-total { font-size: 26px; font-weight: 900; color: #38bdf8; margin-top: 3px; }
   .pb-filter-bar {
     background: #fff; padding: 18px 20px; border-radius: 12px; margin-bottom: 24px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.04); border: 1px solid #e2e8f0;
@@ -17,14 +21,36 @@
   .pb-chart-box { background: #fff; padding: 22px; border-radius: 12px; border: 1px solid #e2e8f0; text-align: center; }
   .pb-chart-title { font-size: 15px; font-weight: 800; color: #334155; margin: 0 0 18px; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; }
   .table-wrap { background: #fff; border-radius: 12px; overflow-x: auto; border: 1px solid #e2e8f0; }
-  .pb-admin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 820px; }
+  .pb-admin-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 900px; }
   .pb-admin-table th, .pb-admin-table td { padding: 16px 18px; text-align: left; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
   .pb-admin-table th { background: #f8fafc; font-weight: 800; color: #475569; text-transform: uppercase; font-size: 12px; }
+  .pb-item-box {
+    margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed #e2e8f0;
+  }
+  .pb-item-box:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
   .pb-badge { display: inline-block; padding: 4px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 700; background: #e2e8f0; color: #334155; }
   .pb-badge-addon { background: #fef3c7; color: #b45309; }
-  .pb-tag { font-weight: 800; font-size: 11px; margin-left: 6px; border: 1px solid; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+  .pb-badge-qty {
+    display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 800;
+    background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; margin-left: 4px;
+  }
+  .pb-badge-qty-multi {
+    background: #fdf2f8; color: #be185d; border-color: #f9a8d4;
+  }
+  .pb-tag { font-weight: 800; font-size: 11px; margin-left: 5px; border: 1px solid; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+  .pb-item-submeta {
+    margin-top: 5px; font-size: 12px; color: #475569; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  }
+  .pb-voucher-tag {
+    background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;
+    padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 700;
+  }
   .pb-file-list { margin: 8px 0 0; padding: 0 0 0 16px; font-size: 11.5px; color: #64748b; }
   .pb-link-btn { display: inline-flex; align-items: center; gap: 5px; background: #e0f2fe; color: #0369a1; padding: 5px 10px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 12px; }
+  .pb-addon-media-note {
+    font-size: 12px; color: #92400e; background: #fffbeb; border: 1px dashed #fcd34d;
+    padding: 7px 10px; border-radius: 8px; margin-top: 6px; font-weight: 600;
+  }
   .fav-grid { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 18px; }
   .fav-card {
     background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;
@@ -37,14 +63,29 @@
   .fav-card img { width: 100%; height: 190px; object-fit: contain; border: 1px dashed #cbd5e1; margin-bottom: 10px; background: #f8fafc; border-radius: 6px; }
 </style>
 
+<%
+  let totalPrintedSheets = 0;
+  groupedList.forEach(function(g) {
+    (g.items || []).forEach(function(it) {
+      totalPrintedSheets += Math.max(1, Number(it.print_qty || 1));
+    });
+  });
+%>
+
 <div class="pb-admin-header">
   <div>
     <h1 style="margin:0 0 6px; font-size:26px;">Dashboard Penjualan Photobinc</h1>
-    <p style="margin:0; color:#94a3b8; font-size:14px;">Pantau performa paket, frame, dan riwayat transaksi secara real-time (WIB).</p>
+    <p style="margin:0; color:#94a3b8; font-size:14px;">Pantau performa paket, jumlah cetakan, frame, dan riwayat transaksi secara real-time (WIB).</p>
   </div>
-  <div style="text-align:right;">
-    <div style="font-size:12px; font-weight:700; color:#94a3b8; letter-spacing:1px;">TOTAL PENDAPATAN (FILTER)</div>
-    <div class="pb-revenue">Rp <%= Number(totalRevenue).toLocaleString('id-ID') %></div>
+  <div class="pb-header-stats">
+    <div class="pb-stat-block">
+      <div class="pb-stat-label">TOTAL CETAKAN (FILTER)</div>
+      <div class="pb-sheets-total"><%= totalPrintedSheets.toLocaleString('id-ID') %> Lbr <span style="font-size:14px; color:#94a3b8; font-weight:700;">(<%= groupedList.length %> Sesi)</span></div>
+    </div>
+    <div class="pb-stat-block">
+      <div class="pb-stat-label">TOTAL PENDAPATAN (FILTER)</div>
+      <div class="pb-revenue">Rp <%= Number(totalRevenue).toLocaleString('id-ID') %></div>
+    </div>
   </div>
 </div>
 
@@ -69,9 +110,9 @@
 </div>
 
 <div class="pb-chart-row">
-  <div class="pb-chart-box"><h3 class="pb-chart-title">Paket Utama Terjual</h3><canvas id="chartPackages" height="200"></canvas></div>
-  <div class="pb-chart-box"><h3 class="pb-chart-title">Desain Frame Terfavorit</h3><canvas id="chartFrames" height="200"></canvas></div>
-  <div class="pb-chart-box"><h3 class="pb-chart-title">Cetak Tambahan (Add-on)</h3><canvas id="chartAddons" height="200"></canvas></div>
+  <div class="pb-chart-box"><h3 class="pb-chart-title">Paket Utama Terjual (Lembar)</h3><canvas id="chartPackages" height="200"></canvas></div>
+  <div class="pb-chart-box"><h3 class="pb-chart-title">Desain Frame Terfavorit (Lembar)</h3><canvas id="chartFrames" height="200"></canvas></div>
+  <div class="pb-chart-box"><h3 class="pb-chart-title">Cetak Tambahan / Add-on (Lembar)</h3><canvas id="chartAddons" height="200"></canvas></div>
 </div>
 
 <div class="table-wrap">
@@ -79,7 +120,7 @@
     <thead>
       <tr>
         <th>WAKTU & INVOICE</th>
-        <th>ITEM & FRAME</th>
+        <th>ITEM, QTY & FRAME</th>
         <th>DOKUMENTASI MEDIA</th>
         <th>TOTAL BAYAR</th>
         <th style="text-align:right;">AKSI</th>
@@ -90,34 +131,89 @@
         <tr><td colspan="5" style="text-align:center; padding:42px; color:#94a3b8; font-weight:600;">Belum ada transaksi lunas pada filter ini.</td></tr>
       <% } else { %>
         <% groupedList.forEach(function(data) { %>
+          <%
+            let groupSheets = 0;
+            const mainItem = (data.items || []).find(function(it) { return !it.is_addon; }) || (data.items || [])[0];
+            const mainFilesSig = mainItem && Array.isArray(mainItem.files) ? mainItem.files.join(',') : '';
+            (data.items || []).forEach(function(it) {
+              groupSheets += Math.max(1, Number(it.print_qty || 1));
+            });
+          %>
           <tr id="row-<%= data.order_id %>">
             <td>
               <div style="font-weight:800; color:#0f172a; margin-bottom:4px;"><%= data.order_id %></div>
               <div style="color:#64748b; font-size:12.5px;"><i class="ri-calendar-line"></i> <%= data.date %> WIB</div>
             </td>
-            <td style="line-height:1.7;">
+            <td style="line-height:1.6;">
               <% data.items.forEach(function(item) { %>
-                <div style="margin-bottom:10px;">
-                  <span class="pb-badge <%= item.is_addon ? 'pb-badge-addon' : '' %>">
-                    <%= item.is_addon ? 'ADDON: ' : 'PAKET: ' %><%= item.name %>
-                  </span>
-                  <% if (item.frame) { %>
-                    <span style="font-size:12.5px; color:#64748b; font-weight:600;"> &bull; <%= item.frame %></span>
-                  <% } %>
-                  <% if (item.print_status === 1) { %>
-                    <span class="pb-tag" style="color:#10b981; border-color:#10b981;">DICETAK</span>
-                  <% } else { %>
-                    <span class="pb-tag" style="color:#f59e0b; border-color:#f59e0b;">ANTREAN</span>
-                  <% } %>
-                  <span class="pb-tag" style="color:<%= item.payment_method === 'CASH' ? '#10b981' : '#3b82f6' %>; border-color:<%= item.payment_method === 'CASH' ? '#10b981' : '#3b82f6' %>;">
-                    <%= item.payment_method %>
-                  </span>
+                <%
+                  const qty = Math.max(1, Number(item.print_qty || 1));
+                  const printedCount = Math.min(qty, Math.max(0, Number(item.printed_count || (item.print_status === 1 ? qty : 0))));
+                  const isNews = String(item.name || '').toLowerCase().includes('news');
+                  const qtyText = isNews ? `${qty} Lbr Koran` : `${qty} Lbr (${qty * 2} Strip)`;
+                  const pm = String(item.payment_method || 'QRIS').toUpperCase();
+                  const pmColor = pm === 'CASH' ? '#10b981' : (pm === 'VOUCHER' || pm === 'GRATIS' ? '#8b5cf6' : '#3b82f6');
+                %>
+                <div class="pb-item-box">
+                  <div>
+                    <span class="pb-badge <%= item.is_addon ? 'pb-badge-addon' : '' %>">
+                      <%= item.is_addon ? 'ADDON CETAK ULANG: ' : 'PAKET: ' %><%= item.name %>
+                    </span>
+                    <span class="pb-badge-qty <%= qty > 1 ? 'pb-badge-qty-multi' : '' %>">
+                      <i class="ri-file-copy-2-line"></i> <%= qtyText %>
+                    </span>
+                    <% if (item.print_status === 1) { %>
+                      <span class="pb-tag" style="color:#10b981; border-color:#10b981;">
+                        DICETAK<%= qty > 1 ? ` (${qty}/${qty})` : '' %>
+                      </span>
+                    <% } else if (printedCount > 0) { %>
+                      <span class="pb-tag" style="color:#0284c7; border-color:#0284c7;">
+                        SEBAGIAN (<%= printedCount %>/<%= qty %>)
+                      </span>
+                    <% } else { %>
+                      <span class="pb-tag" style="color:#f59e0b; border-color:#f59e0b;">
+                        ANTREAN<%= qty > 1 ? ` (0/${qty})` : '' %>
+                      </span>
+                    <% } %>
+                    <span class="pb-tag" style="color:<%= pmColor %>; border-color:<%= pmColor %>;">
+                      <%= pm %>
+                    </span>
+                  </div>
+
+                  <div class="pb-item-submeta">
+                    <% if (item.frame) { %>
+                      <span><i class="ri-image-line"></i> <strong><%= item.frame %></strong></span>
+                    <% } %>
+                    <% if (Number(item.amount || 0) > 0 || Number(item.discount_amount || 0) > 0) { %>
+                      <span>
+                        <i class="ri-price-tag-3-line"></i>
+                        <% if (Number(item.unit_price || 0) > 0 && qty > 1) { %>
+                          <%= qty %> &times; Rp <%= Number(item.unit_price).toLocaleString('id-ID') %> =
+                        <% } %>
+                        <strong>Rp <%= Number(item.amount || 0).toLocaleString('id-ID') %></strong>
+                      </span>
+                    <% } %>
+                    <% if (item.voucher_code || Number(item.discount_amount || 0) > 0) { %>
+                      <span class="pb-voucher-tag">
+                        <i class="ri-coupon-3-line"></i>
+                        <%= item.voucher_code ? item.voucher_code + ' ' : '' %>&minus;Rp <%= Number(item.discount_amount || 0).toLocaleString('id-ID') %>
+                      </span>
+                    <% } %>
+                  </div>
                 </div>
               <% }) %>
             </td>
             <td>
               <% data.items.forEach(function(item) { %>
-                <% if (item.link || item.files.length > 0) { %>
+                <%
+                  const itemFilesSig = Array.isArray(item.files) ? item.files.join(',') : '';
+                  const sharesMainFiles = item.is_addon && mainFilesSig && itemFilesSig === mainFilesSig;
+                %>
+                <% if (sharesMainFiles) { %>
+                  <div class="pb-addon-media-note">
+                    <i class="ri-repeat-line"></i> Cetak ulang <%= Math.max(1, Number(item.print_qty || 1)) %> lembar (memakai file & desain album utama)
+                  </div>
+                <% } else if (item.link || item.files.length > 0) { %>
                   <div style="margin-bottom:10px; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0;">
                     <% if (item.link) { %>
                       <a href="<%= item.link %>" target="_blank" class="pb-link-btn">
@@ -133,7 +229,14 @@
                 <% } %>
               <% }) %>
             </td>
-            <td style="font-weight:800; color:#10b981; font-size:15px;">Rp <%= Number(data.total).toLocaleString('id-ID') %></td>
+            <td>
+              <div style="font-weight:800; color:#10b981; font-size:15.5px;">
+                Rp <%= Number(data.total).toLocaleString('id-ID') %>
+              </div>
+              <div style="font-size:12px; color:#64748b; font-weight:700; margin-top:3px;">
+                Total: <%= groupSheets %> Lembar
+              </div>
+            </td>
             <td style="text-align:right;">
               <button type="button" class="pb-btn pb-btn-soft-red" onclick="deleteInvoice('<%= data.order_id %>')">
                 <i class="ri-delete-bin-line"></i> Hapus
@@ -154,10 +257,10 @@
   <div class="fav-grid">
     <% favoriteFrames.forEach(function(stat) { %>
       <div class="fav-card">
-        <div class="fav-count"><%= stat.qty %>x</div>
+        <div class="fav-count"><%= stat.qty %> Lbr</div>
         <img src="<%= stat.url || 'https://placehold.co/150x200?text=No+Image' %>" alt="<%= stat.label %>" />
         <strong style="display:block; color:#1e293b; font-size:13px;"><%= stat.label %></strong>
-        <span style="color:#64748b; font-size:12px;">Digunakan <%= stat.qty %> Kali</span>
+        <span style="color:#64748b; font-size:12px;">Dicetak <%= stat.qty %> Lembar</span>
       </div>
     <% }) %>
   </div>
@@ -190,7 +293,7 @@
     type: 'bar',
     data: {
       labels: ['Strip', 'Newspaper', 'Strip Promo'],
-      datasets: [{ label: 'Add-on Terjual', data: addonData, backgroundColor: '#f59e0b' }]
+      datasets: [{ label: 'Add-on Terjual (Lembar)', data: addonData, backgroundColor: '#f59e0b' }]
     },
     options: { scales: { y: { beginAtZero: true } } }
   });
@@ -211,7 +314,7 @@
   });
 
   async function deleteInvoice(orderId) {
-    if (!confirm('Yakin hapus invoice ini beserta SELURUH foto frame, raw, GIF, live video, dan file cetak di ImageKit.io?')) return;
+    if (!confirm('Yakin hapus invoice ini beserta seluruh add-on cetak ulang dan file media terkait di ImageKit.io?')) return;
     const row = document.getElementById('row-' + orderId);
     const btn = row ? row.querySelector('.pb-btn-soft-red') : null;
     if (btn) {

@@ -22,10 +22,26 @@ const BULAN_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep',
 const MAX_STRIP_SLOTS = (Frame.LIMITS && Frame.LIMITS.strip) || 18;
 const MAX_NEWS_SLOTS = (Frame.LIMITS && Frame.LIMITS.news) || 4;
 const VALID_MEDIA_TYPES = new Set(['photo', 'video', 'gif', 'raw', 'print']);
+const MIN_PRINT_QTY = 1;
+const MAX_PRINT_QTY = 10;
 
 function toNum(val, fallback = 0) {
   const n = Number(val);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function clampPrintQty(val, fallback = 1) {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < MIN_PRINT_QTY) return fallback;
+  return Math.min(MAX_PRINT_QTY, n);
+}
+
+function parseBoolFlag(val) {
+  if (val === true || val === 1) return true;
+  if (typeof val === 'string') {
+    return ['true', 'yes', '1', 'on'].includes(val.trim().toLowerCase());
+  }
+  return false;
 }
 
 function normalizeSlot(slot) {
@@ -96,13 +112,13 @@ exports.getConfig = async (req, res) => {
           use_midtrans: isFreeMode ? 'no' : setting.use_midtrans,
           free_mode: isFreeMode,
           manual_qris_url: setting.manual_qris_url,
+          qris_url: setting.manual_qris_url,
         },
         voucher_config: {
           expiry_iso: setting.global_voucher_expiry_iso,
           expiry_ts: setting.global_voucher_expiry_ts,
           expiry_label: setting.global_voucher_expiry_label,
         },
-        // Penanda otomatis untuk React Native api.ts agar memakai ImageKit Direct Upload (+ failover)
         storage: {
           provider: 'imagekit',
           active_account_id: activeStorage.id || 'primary',
@@ -197,10 +213,12 @@ exports.validateVoucher = async (req, res) => {
         success: true,
         data: {
           code: rawCode || 'FREE-MODE',
+          voucher_code: rawCode || 'FREE-MODE',
           type: 'free',
           is_free: true,
           original_price: origPrice,
           discount: origPrice,
+          discount_amount: origPrice,
           final_price: 0,
           message: 'Mode Gratis sedang aktif! Langsung masuk ke sesi foto tanpa membayar.',
         },
@@ -259,14 +277,16 @@ exports.validateVoucher = async (req, res) => {
       success: true,
       data: {
         code: voucher.code,
+        voucher_code: voucher.code,
         type: isFree ? 'free' : 'discount',
         is_free: isFree,
         original_price: originalPrice,
         discount,
+        discount_amount: discount,
         final_price: finalPrice,
         message: isFree
-          ? 'Voucher Gratis 100% valid!'
-          : `Voucher valid! Potongan Rp ${discount.toLocaleString('id-ID')}`,
+          ? 'Voucher Gratis 1 lembar valid!'
+          : `Voucher valid! Potongan Rp ${discount.toLocaleString('id-ID')} (1x potong)`,
       },
     });
   } catch (err) {
@@ -282,6 +302,11 @@ exports.createTransaction = async (req, res) => {
     const rawPkg = String(req.body.package || 'strip').toLowerCase().trim();
     const voucherCode = String(req.body.voucher_code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
 
+    const printQty = clampPrintQty(req.body.print_qty ?? req.body.qty, 1);
+    const isAddon = parseBoolFlag(req.body.is_addon);
+    const parentOrderId = req.body.parent_order_id ? String(req.body.parent_order_id).trim() : null;
+    const frameInfo = String(req.body.frame_info || '').trim();
+
     const clientTs = parseInt(req.body.client_timestamp, 10);
     const nowUnix = clientTs > 1700000000 ? clientTs : Math.floor(Date.now() / 1000);
     const clientDatetimeWib = req.body.client_datetime_wib || formatWibReadable(nowUnix);
@@ -290,30 +315,35 @@ exports.createTransaction = async (req, res) => {
       : formatWibSql(nowUnix);
 
     let packageType = 'strip';
-    let originalPrice = setting.price_strip;
+    let unitPrice = toNum(setting.price_strip, 15000);
     let chosenPackageLabel = 'Classic Strip';
 
     if (rawPkg === 'news' || rawPkg === 'newspaper') {
       packageType = 'news';
-      originalPrice = setting.price_news;
+      unitPrice = toNum(setting.price_news, 20000);
       chosenPackageLabel = 'Newspaper';
     } else if (rawPkg === 'strip_promo') {
       packageType = 'strip_promo';
-      originalPrice = setting.price_strip_promo;
+      unitPrice = toNum(setting.price_strip_promo, 15000);
       chosenPackageLabel = 'Photostrip Promo';
     }
 
-    let finalPrice = originalPrice;
+    // Harga sebelum potongan = harga satuan x jumlah cetakan (1-10)
+    const originalSubtotal = unitPrice * printQty;
+
+    let finalPrice = originalSubtotal;
     let discountAmount = 0;
     let isFree = false;
     let voucherApplied = false;
+    let appliedVoucherType = '';
 
     if (isFreeMode) {
-      // Bypass seluruh pembayaran & tidak memotong kuota voucher
+      // Mode Gratis global: Rp 0 untuk semua qty & tidak memotong kuota voucher
       finalPrice = 0;
-      discountAmount = originalPrice;
+      discountAmount = originalSubtotal;
       isFree = true;
-    } else if (voucherCode) {
+      appliedVoucherType = 'free_mode';
+    } else if (voucherCode && !isAddon) {
       if (packageType === 'strip_promo') {
         return res.status(400).json({
           success: false,
@@ -331,15 +361,20 @@ exports.createTransaction = async (req, res) => {
         return res.status(400).json({ success: false, message: 'Masa berlaku kode voucher ini sudah berakhir.' });
       }
 
-      const discountToApply = packageType === 'news' ? voucher.amount_news : voucher.amount_strip;
+      const discountToApply = packageType === 'news' ? toNum(voucher.amount_news, 0) : toNum(voucher.amount_strip, 0);
+
       if (voucher.type === 'free') {
-        finalPrice = 0;
-        discountAmount = originalPrice;
-        isFree = true;
+        // Voucher Gratis hanya menggratiskan 1 qty pertama; sisa (qty - 1) tetap bayar normal
+        discountAmount = unitPrice;
+        finalPrice = Math.max(0, originalSubtotal - unitPrice);
+        isFree = finalPrice === 0;
+        appliedVoucherType = 'free';
       } else if (voucher.type === 'discount' && discountToApply > 0) {
-        discountAmount = Math.min(originalPrice, discountToApply);
-        finalPrice = Math.max(0, originalPrice - discountAmount);
-        if (finalPrice === 0) isFree = true;
+        // Voucher Diskon hanya memotong harga 1 kali dari total
+        discountAmount = Math.min(originalSubtotal, discountToApply);
+        finalPrice = Math.max(0, originalSubtotal - discountAmount);
+        isFree = finalPrice === 0;
+        appliedVoucherType = 'discount';
       } else {
         return res.status(400).json({
           success: false,
@@ -355,7 +390,7 @@ exports.createTransaction = async (req, res) => {
         },
         {
           $inc: { usage_count: 1 },
-          $set: { used_package: chosenPackageLabel, used_at: clientDatetimeWib },
+          $set: { used_package: `${chosenPackageLabel} (${printQty}x)`, used_at: clientDatetimeWib },
         },
         { new: true }
       );
@@ -370,15 +405,19 @@ exports.createTransaction = async (req, res) => {
     }
 
     const rand3 = Math.floor(100 + Math.random() * 900);
-    const orderId = `PB-APP-${packageType.toUpperCase()}-${nowUnix}${rand3}`;
+    const prefixTag = isAddon ? 'PB-ADDON' : 'PB-APP';
+    const orderId = `${prefixTag}-${packageType.toUpperCase()}-${nowUnix}${rand3}`;
     const initialStatus = isFree ? 'lunas' : 'pending';
 
-    let dbPackageName = packageType;
+    const labelParts = [packageType];
+    if (isAddon) labelParts.push('(CETAK ULANG)');
+    if (printQty > 1) labelParts.push(`(${printQty}x)`);
     if (isFreeMode) {
-      dbPackageName = `${packageType} (MODE GRATIS)`;
+      labelParts.push('(MODE GRATIS)');
     } else if (voucherApplied) {
-      dbPackageName = `${packageType} (Voucher ${isFree ? 'GRATIS' : 'DISKON'}: ${voucherCode})`;
+      labelParts.push(`(Voucher ${appliedVoucherType === 'free' ? 'GRATIS 1x' : 'DISKON'}: ${voucherCode})`);
     }
+    const dbPackageName = labelParts.join(' ');
 
     const paymentMethod = isFreeMode
       ? getSafeFreePaymentMethod()
@@ -388,10 +427,21 @@ exports.createTransaction = async (req, res) => {
 
     await Transaction.create({
       order_id: orderId,
+      parent_order_id: parentOrderId,
+      is_addon: isAddon,
       package_name: dbPackageName,
+      frame_info: frameInfo,
+      unit_price: isFreeMode ? 0 : unitPrice,
+      original_amount: isFreeMode ? 0 : originalSubtotal,
+      discount_amount: isFreeMode ? 0 : discountAmount,
+      voucher_code: voucherApplied ? voucherCode : '',
       amount: finalPrice,
       status: initialStatus,
       payment_method: paymentMethod,
+      print_qty: printQty,
+      printed_count: 0,
+      printed_steps: Array(printQty).fill(false),
+      print_status: 0,
       created_at_wib: clientSqlDatetime,
     });
 
@@ -403,7 +453,7 @@ exports.createTransaction = async (req, res) => {
         orderId,
         amount: finalPrice,
         packageType,
-        itemName: chosenPackageLabel,
+        itemName: `${chosenPackageLabel}${isAddon ? ' Cetak Ulang' : ''} (${printQty}x)`,
       });
 
       return res.json({
@@ -413,14 +463,20 @@ exports.createTransaction = async (req, res) => {
           free_mode: false,
           token,
           order_id: orderId,
+          parent_order_id: parentOrderId,
+          is_addon: isAddon,
           package: packageType,
+          qty: printQty,
+          print_qty: printQty,
+          unit_price: unitPrice,
           voucher_code: voucherApplied ? voucherCode : '',
-          voucher_type: voucherApplied ? (isFree ? 'free' : 'discount') : '',
-          original_price: originalPrice,
+          voucher_type: appliedVoucherType,
+          original_price: originalSubtotal,
           discount: discountAmount,
           final_price: finalPrice,
           price: finalPrice,
           is_free: false,
+          status: initialStatus,
           message: 'Silakan selesaikan pembayaran melalui Midtrans.',
         },
       });
@@ -433,21 +489,27 @@ exports.createTransaction = async (req, res) => {
         free_mode: isFreeMode,
         qris_url: isFreeMode ? '' : setting.manual_qris_url,
         order_id: orderId,
+        parent_order_id: parentOrderId,
+        is_addon: isAddon,
         package: packageType,
+        qty: printQty,
+        print_qty: printQty,
+        unit_price: isFreeMode ? 0 : unitPrice,
         voucher_code: voucherApplied ? voucherCode : '',
-        voucher_type: isFreeMode ? 'free_mode' : voucherApplied ? (isFree ? 'free' : 'discount') : '',
-        original_price: originalPrice,
-        discount: discountAmount,
+        voucher_type: appliedVoucherType,
+        original_price: isFreeMode ? 0 : originalSubtotal,
+        discount: isFreeMode ? 0 : discountAmount,
         final_price: finalPrice,
         price: finalPrice,
         is_free: isFree,
+        status: initialStatus,
         message: isFreeMode
           ? 'Mode Gratis aktif! Silakan langsung masuk ke sesi foto tanpa perlu membayar!'
           : isFree
-            ? 'Selamat! Voucher Gratis 100% berhasil diklaim. Silakan langsung masuk ke sesi foto tanpa perlu membayar!'
+            ? 'Selamat! Voucher Gratis 1 lembar berhasil diklaim. Langsung masuk ke sesi foto!'
             : voucherApplied
-              ? `Selamat! Anda mendapatkan potongan harga Rp ${discountAmount.toLocaleString('id-ID')}. Total bayar: Rp ${finalPrice.toLocaleString('id-ID')}`
-              : 'Silakan selesaikan pembayaran melalui kasir/QRIS.',
+              ? `Potongan Rp ${discountAmount.toLocaleString('id-ID')} diterapkan. Total bayar (${printQty} lembar): Rp ${finalPrice.toLocaleString('id-ID')}`
+              : `Silakan selesaikan pembayaran (${printQty} lembar) melalui kasir/QRIS.`,
       },
     });
   } catch (err) {
@@ -471,7 +533,7 @@ exports.checkPayment = async (req, res) => {
 
     const st = String(trx.status || '').toLowerCase();
     if (['lunas', 'success', 'settlement', 'capture'].includes(st)) {
-      return res.json({ success: true, data: { status: 'lunas' } });
+      return res.json({ success: true, data: { status: 'lunas', print_qty: trx.print_qty || 1 } });
     }
     if (['cancelled', 'cancel', 'failed'].includes(st)) {
       return res.json({ success: true, data: { status: 'cancelled' } });
@@ -488,7 +550,7 @@ exports.checkPayment = async (req, res) => {
       if (liveStatus === 'lunas' || liveStatus === 'cancelled') {
         trx.status = liveStatus;
         await trx.save();
-        return res.json({ success: true, data: { status: liveStatus } });
+        return res.json({ success: true, data: { status: liveStatus, print_qty: trx.print_qty || 1 } });
       }
     }
 
@@ -510,7 +572,6 @@ exports.getImageKitAuth = async (req, res) => {
       });
     }
 
-    // Field top-level diisi akun prioritas #1 agar tetap kompatibel dengan APK lama sebelum rebuild
     const first = accounts[0];
     return res.json({
       success: true,
@@ -523,7 +584,7 @@ exports.getImageKitAuth = async (req, res) => {
         publicKey: first.publicKey,
         urlEndpoint: first.urlEndpoint,
         folder: first.folder,
-        accounts, // Daftar lengkap Primary + Cadangan aktif untuk auto-failover di tablet
+        accounts,
       },
     });
   } catch (err) {
@@ -539,7 +600,6 @@ exports.registerUploadedMedia = async (req, res) => {
       return res.status(400).json({ success: false, message: 'filename dan url wajib diisi.' });
     }
 
-    // Jika APK lama tidak mengirim storage_account_id, deteksi otomatis dari URL endpoint ImageKit
     let resolvedAccountId = String(storage_account_id || '').trim();
     if (!resolvedAccountId) {
       const matched = await imagekit.getAccountByUrl(url);
@@ -622,12 +682,15 @@ exports.finalizeSession = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
     const parentOrderId = req.body.parent_order_id ? String(req.body.parent_order_id).trim() : null;
+    const isAddon = parseBoolFlag(req.body.is_addon) || Boolean(parentOrderId);
     const pkg = String(req.body.package || 'strip').trim();
     const frameInfo = String(req.body.frame_info || '').trim();
-    const filesArray = Array.isArray(req.body.files) ? req.body.files.map((f) => String(f).trim()).filter(Boolean) : [];
+    const filesArray = Array.isArray(req.body.files)
+      ? req.body.files.map((f) => String(f).trim()).filter(Boolean)
+      : [];
     const printFilename = String(req.body.print_filename || '').trim();
 
-    if (!orderId || filesArray.length === 0) {
+    if (!orderId || (filesArray.length === 0 && !printFilename)) {
       return res.status(400).json({ success: false, message: 'Data order_id atau files tidak lengkap.' });
     }
 
@@ -636,12 +699,12 @@ exports.finalizeSession = async (req, res) => {
       ? req.body.client_sql_datetime
       : formatWibSql(nowUnix);
 
-    // Cari seluruh URL, fileId, dan storage_account_id ImageKit berdasarkan filename yang sudah diregister
-    const allLookupNames = printFilename ? [...filesArray, printFilename] : [...filesArray];
+    const effectiveFiles = filesArray.length > 0 ? filesArray : [printFilename];
+    const allLookupNames = printFilename ? [...new Set([...effectiveFiles, printFilename])] : [...effectiveFiles];
     const assetDocs = await MediaAsset.find({ filename: { $in: allLookupNames } }).lean();
     const assetMap = new Map(assetDocs.map((a) => [a.filename, a]));
 
-    const mediaAssets = filesArray.map((fname) => {
+    const mediaAssets = effectiveFiles.map((fname) => {
       const found = assetMap.get(fname);
       return {
         filename: fname,
@@ -657,25 +720,43 @@ exports.finalizeSession = async (req, res) => {
     const printFileId = printAsset ? printAsset.fileId : '';
     const printStorageAccountId = printAsset ? (printAsset.storage_account_id || 'primary') : 'primary';
 
-    // Tandai order_id pada koleksi MediaAsset
-    await MediaAsset.updateMany({ filename: { $in: allLookupNames } }, { $set: { order_id: orderId } });
+    // Jangan timpa order_id MediaAsset milik transaksi induk ketika ini adalah add-on cetak ulang
+    if (!isAddon) {
+      await MediaAsset.updateMany({ filename: { $in: allLookupNames } }, { $set: { order_id: orderId } });
+    } else {
+      await MediaAsset.updateMany(
+        {
+          filename: { $in: allLookupNames },
+          $or: [{ order_id: { $exists: false } }, { order_id: '' }, { order_id: null }],
+        },
+        { $set: { order_id: orderId } }
+      );
+    }
 
-    const allFilesStr = filesArray.join(',');
+    const allFilesStr = effectiveFiles.join(',');
     const encodedFiles = Buffer.from(allFilesStr, 'utf8').toString('base64');
     const baseUrl = getBaseUrl(req);
     const masterLink = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}&f=${encodeURIComponent(encodedFiles)}`;
 
     const existingOrder = await Transaction.findOne({ order_id: orderId });
+    const resolvedQty = clampPrintQty(
+      req.body.print_qty ?? req.body.qty ?? existingOrder?.print_qty,
+      1
+    );
 
     if (existingOrder) {
       existingOrder.parent_order_id = parentOrderId || existingOrder.parent_order_id;
-      existingOrder.frame_info = frameInfo;
+      existingOrder.is_addon = Boolean(isAddon || existingOrder.is_addon);
+      existingOrder.frame_info = frameInfo || existingOrder.frame_info;
       existingOrder.status = 'lunas';
       existingOrder.media_link = masterLink;
       existingOrder.all_files = allFilesStr;
       existingOrder.print_url = printUrl;
       existingOrder.print_file_id = printFileId;
       existingOrder.print_storage_account_id = printStorageAccountId;
+      existingOrder.print_qty = resolvedQty;
+      existingOrder.printed_count = 0;
+      existingOrder.printed_steps = Array(resolvedQty).fill(false);
       existingOrder.print_status = 0;
       existingOrder.media_assets = mediaAssets;
       await existingOrder.save();
@@ -683,16 +764,23 @@ exports.finalizeSession = async (req, res) => {
       const setting = await Setting.getGlobal();
       const isFreeMode = setting.free_mode === 'yes';
 
-      let price = setting.price_strip;
-      if (pkg === 'news') price = setting.price_news;
-      else if (pkg === 'strip_promo') price = setting.price_strip_promo;
+      let unitPrice = toNum(setting.price_strip, 15000);
+      if (pkg === 'news') unitPrice = toNum(setting.price_news, 20000);
+      else if (pkg === 'strip_promo') unitPrice = toNum(setting.price_strip_promo, 15000);
+
+      const totalAmount = isFreeMode ? 0 : unitPrice * resolvedQty;
 
       await Transaction.create({
         order_id: orderId,
         parent_order_id: parentOrderId,
-        package_name: isFreeMode ? `${pkg} (MODE GRATIS)` : pkg,
+        is_addon: isAddon,
+        package_name: `${pkg}${isAddon ? ' (CETAK ULANG)' : ''}${resolvedQty > 1 ? ` (${resolvedQty}x)` : ''}${isFreeMode ? ' (MODE GRATIS)' : ''}`,
         frame_info: frameInfo,
-        amount: isFreeMode ? 0 : price,
+        unit_price: isFreeMode ? 0 : unitPrice,
+        original_amount: totalAmount,
+        discount_amount: 0,
+        voucher_code: '',
+        amount: totalAmount,
         status: 'lunas',
         payment_method: isFreeMode ? getSafeFreePaymentMethod() : 'qris',
         media_link: masterLink,
@@ -700,6 +788,9 @@ exports.finalizeSession = async (req, res) => {
         print_url: printUrl,
         print_file_id: printFileId,
         print_storage_account_id: printStorageAccountId,
+        print_qty: resolvedQty,
+        printed_count: 0,
+        printed_steps: Array(resolvedQty).fill(false),
         print_status: 0,
         created_at_wib: clientSqlDatetime,
         media_assets: mediaAssets,
@@ -711,6 +802,7 @@ exports.finalizeSession = async (req, res) => {
       data: {
         message: 'Sesi berhasil disimpan',
         download_url: masterLink,
+        print_qty: resolvedQty,
       },
     });
   } catch (err) {
