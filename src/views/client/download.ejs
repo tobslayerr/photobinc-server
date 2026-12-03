@@ -236,6 +236,30 @@
       color: #f8fafc;
     }
 
+    /* Banner In-App Browser iOS (TikTok / IG / WA) */
+    .neo-inapp-banner {
+      background: rgba(250, 204, 21, 0.12);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      border-radius: 14px;
+      padding: 9px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fef3c7;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      line-height: 1.45;
+    }
+    .neo-inapp-banner i {
+      font-size: 18px;
+      color: var(--yellow);
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .neo-inapp-banner strong {
+      color: #fff;
+    }
+
     /* AR Banner */
     .neo-ar-banner {
       background: linear-gradient(135deg, rgba(74, 222, 128, 0.18) 0%, rgba(56, 189, 248, 0.16) 100%);
@@ -600,6 +624,12 @@
       color: #052e16;
       box-shadow: 0 8px 20px rgba(34, 197, 94, 0.3);
     }
+    .neo-act-ready {
+      background: linear-gradient(135deg, #facc15 0%, #f59e0b 100%) !important;
+      color: #1c1917 !important;
+      box-shadow: 0 8px 20px rgba(250, 204, 21, 0.35) !important;
+      animation: pulseReady 1s ease-in-out infinite;
+    }
     .neo-act-black {
       background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
       color: #1c1917;
@@ -612,6 +642,29 @@
       background: rgba(255, 255, 255, 0.1);
       border: 1px solid var(--border-strong);
       color: #f8fafc;
+    }
+
+    /* Tip khusus iPhone */
+    .neo-ios-tip {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px dashed rgba(255, 255, 255, 0.18);
+      border-radius: 11px;
+      padding: 7px 10px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      line-height: 1.4;
+    }
+    .neo-ios-tip i {
+      font-size: 15px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .neo-ios-tip strong {
+      color: #fff;
     }
 
     /* Footer */
@@ -643,6 +696,7 @@
       align-items: center;
       justify-content: center;
       padding: 18px;
+      gap: 12px;
     }
     .neo-lb-close {
       position: fixed;
@@ -664,7 +718,7 @@
     .neo-lb-content {
       width: 100%;
       max-width: 94vw;
-      max-height: 82dvh;
+      max-height: 78dvh;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -672,11 +726,17 @@
     .neo-lb-content img,
     .neo-lb-content video {
       max-width: 100%;
-      max-height: 82dvh;
+      max-height: 78dvh;
       border-radius: 14px;
       border: 1px solid rgba(255, 255, 255, 0.2);
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
       object-fit: contain;
+    }
+    .neo-lb-tip {
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: center;
     }
 
     .spin-anim {
@@ -685,6 +745,10 @@
     }
     @keyframes spin {
       100% { transform: rotate(360deg); }
+    }
+    @keyframes pulseReady {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
     }
 
     @media (max-width: 380px) {
@@ -763,6 +827,12 @@
           </div>
         </div>
 
+        <!-- BANNER IN-APP BROWSER IPHONE (TIKTOK / IG / WA) -->
+        <div id="ios-inapp-banner" class="neo-inapp-banner" style="display:none;">
+          <i class="ri-safari-fill"></i>
+          <span>Agar tersimpan <strong>Full HD ke Photos</strong>, buka link ini di <strong>Safari</strong> (ketuk <strong>...</strong> lalu <em>Buka di Browser</em>) atau tekan <strong>UNDUH HD → Simpan Gambar</strong>.</span>
+        </div>
+
         <!-- LIVE PHOTO AR BANNER -->
         <% if (liveArUrl) { %>
           <a href="<%= liveArUrl %>" class="neo-ar-banner">
@@ -786,7 +856,7 @@
           <script>
             setInterval(async function() {
               try {
-                const res = await fetch(window.location.href);
+                const res = await fetch(window.location.href, { cache: 'no-store' });
                 const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
                 const newApp = doc.getElementById('pb-neo-app');
                 const curApp = document.getElementById('pb-neo-app');
@@ -841,6 +911,12 @@
             <button type="button" id="btn-act-ig" class="neo-act-btn neo-act-ig"><i class="ri-instagram-line"></i> IG STORY</button>
             <button type="button" id="btn-act-tt" class="neo-act-btn neo-act-tt"><i class="ri-share-forward-fill"></i> SHARE</button>
           </div>
+
+          <!-- TIP KHUSUS PENGGUNA IPHONE -->
+          <div id="ios-save-hint" class="neo-ios-tip" style="display:none;">
+            <i class="ri-apple-fill"></i>
+            <span>Pengguna iPhone: tekan <strong>UNDUH HD</strong> lalu pilih <strong>Simpan Gambar / Simpan Video</strong> agar langsung masuk ke Galeri Photos Full HD.</span>
+          </div>
         </div>
 
         <!-- FOOTER -->
@@ -855,6 +931,7 @@
     <div id="neo-lightbox" class="neo-lightbox">
       <button type="button" id="btn-close-lb" class="neo-lb-close"><i class="ri-close-line"></i> TUTUP</button>
       <div id="neo-lb-content" class="neo-lb-content"></div>
+      <div id="neo-lb-tip" class="neo-lb-tip">Kualitas asli penuh (Full HD)</div>
     </div>
 
     <script>
@@ -862,11 +939,20 @@
         const RAW_PB_ITEMS = <%- JSON.stringify(mediaItems).replace(/</g, '\\u003c') %>;
         const SERVER_CATS  = <%- JSON.stringify(availableCats).replace(/</g, '\\u003c') %>;
 
-        // Pengaman otomatis: jika ada file pose HD (final_raw_ / raw- / type raw)
-        // yang sempat masuk kategori 'frame' dari upload mode Vercel, pisahkan ke kategori 'raw'
+        // Deteksi iPhone / iPad & In-App Browser (TikTok, IG, WA, LINE, FB)
+        const ua = navigator.userAgent || '';
+        const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isInAppBrowser = /(BytedanceWebview|musical_ly|TikTok|Instagram|FBAN|FBAV|Line\/|WhatsApp)/i.test(ua);
+
+        // Cache RAM file Full-HD iOS-Safe agar Share Sheet iOS terbuka 0ms (tanpa expired user gesture)
+        const fullFileCache = new Map();
+        const inflightFetch = new Map();
+
+        // Pengaman otomatis: pisahkan file pose HD ke kategori 'raw' jika sempat masuk 'frame'
         let rawCounter = 0;
-        const PB_ITEMS = RAW_PB_ITEMS.map((item) => {
+        const PB_ITEMS = RAW_PB_ITEMS.map((item, idx) => {
           const clone = { ...item };
+          if (!clone.id) clone.id = (clone.cat || 'item') + '_' + idx;
           const checkStr = [clone.alias_name, clone.url, clone.filename, clone.id].filter(Boolean).join(' ').toLowerCase();
           const isRawLike =
             clone.cat === 'raw' ||
@@ -934,13 +1020,117 @@
         const btnActTt    = document.getElementById('btn-act-tt');
         const lightbox    = document.getElementById('neo-lightbox');
         const lbContent   = document.getElementById('neo-lb-content');
+        const lbTip       = document.getElementById('neo-lb-tip');
         const btnCloseLb  = document.getElementById('btn-close-lb');
+        const iosTipEl    = document.getElementById('ios-save-hint');
+        const iosInAppEl  = document.getElementById('ios-inapp-banner');
+
+        if (isIOS && iosTipEl) iosTipEl.style.display = 'flex';
+        if (isIOS && isInAppBrowser && iosInAppEl) iosInAppEl.style.display = 'flex';
 
         function formatHintLabels(keys) {
           const labels = keys.map((k) => (CAT_META[k] && CAT_META[k].label) || k.toUpperCase());
           if (labels.length <= 1) return labels[0] || '';
           if (labels.length === 2) return labels[0] + ' & ' + labels[1];
           return labels.slice(0, -1).join(', ') + ' & ' + labels[labels.length - 1];
+        }
+
+        // Ubah URL ImageKit JPEG menjadi Baseline 4:2:0 Full Resolusi (100% iOS-Safe, tanpa resize)
+        // Ini otomatis menyelamatkan foto sesi lama berformat 4:4:4 dan mencegah limit 4.5MB Vercel
+        function getIosSafeFullUrl(item) {
+          const rawUrl = item && item.url ? String(item.url) : '';
+          if (!rawUrl || item.type === 'video' || item.type === 'gif') return rawUrl;
+
+          try {
+            const u = new URL(rawUrl, window.location.origin);
+            const pathLower = u.pathname.toLowerCase();
+            const aliasLower = String(item.alias_name || '').toLowerCase();
+            const isJpeg = /\.(jpe?g)$/.test(pathLower) || /\.(jpe?g)$/.test(aliasLower);
+
+            if (u.hostname.includes('imagekit.io') && isJpeg) {
+              // f-jpg,q-93,pr-false = Baseline JPEG 4:2:0 sRGB, resolusi 100% utuh
+              u.searchParams.set('tr', 'f-jpg,q-93,pr-false');
+              u.searchParams.delete('ik-attachment');
+              return u.toString();
+            }
+          } catch (_) {}
+
+          return rawUrl;
+        }
+
+        function guessMimeType(aliasName, itemType, fallback) {
+          const ext = String(aliasName || '').split('.').pop().toLowerCase();
+          if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+          if (ext === 'png') return 'image/png';
+          if (ext === 'webp') return 'image/webp';
+          if (ext === 'gif' || itemType === 'gif') return 'image/gif';
+          if (ext === 'mp4' || itemType === 'video') return 'video/mp4';
+          if (ext === 'mov') return 'video/quicktime';
+          if (ext === 'webm') return 'video/webm';
+          return fallback || 'image/jpeg';
+        }
+
+        function normalizeAliasName(item, mime) {
+          const base = String(item.alias_name || ('Photobinc-' + item.id)).replace(/\.[^.]+$/, '');
+          if (mime === 'image/jpeg') return base + '.jpg';
+          if (mime === 'image/png') return base + '.png';
+          if (mime === 'image/gif') return base + '.gif';
+          if (mime === 'video/mp4') return base + '.mp4';
+          if (mime === 'video/quicktime') return base + '.mov';
+          if (mime === 'video/webm') return base + '.webm';
+          return item.alias_name || (base + '.jpg');
+        }
+
+        // Tarik file Full-HD iOS-Safe ke RAM (prioritas direct CDN agar aman > 4.5MB, fallback /api/download)
+        function fetchPureFullFile(item) {
+          if (fullFileCache.has(item.id)) {
+            return Promise.resolve(fullFileCache.get(item.id));
+          }
+          if (inflightFetch.has(item.id)) {
+            return inflightFetch.get(item.id);
+          }
+
+          const iosSafeUrl = getIosSafeFullUrl(item);
+          const proxySafeUrl = '/api/download?url=' + encodeURIComponent(iosSafeUrl) + '&name=' + encodeURIComponent(item.alias_name);
+          const proxyOrigUrl = '/api/download?url=' + encodeURIComponent(item.url) + '&name=' + encodeURIComponent(item.alias_name);
+
+          const candidates = [];
+          const pushUnique = (u) => { if (u && !candidates.includes(u)) candidates.push(u); };
+          pushUnique(iosSafeUrl);
+          pushUnique(proxySafeUrl);
+          pushUnique(item.url);
+          pushUnique(proxyOrigUrl);
+
+          const p = (async () => {
+            let lastErr = new Error('Gagal mengunduh file');
+            for (const targetUrl of candidates) {
+              try {
+                const res = await fetch(targetUrl, { cache: 'no-store' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const rawBlob = await res.blob();
+                if (!rawBlob || rawBlob.size < 1000 || (rawBlob.type && rawBlob.type.includes('text/html'))) {
+                  throw new Error('Respon bukan file media valid');
+                }
+                const mime = (rawBlob.type && rawBlob.type !== 'application/octet-stream')
+                  ? rawBlob.type
+                  : guessMimeType(item.alias_name, item.type, rawBlob.type);
+                const safeName = normalizeAliasName(item, mime);
+                const blob = rawBlob.type === mime ? rawBlob : new Blob([rawBlob], { type: mime });
+                const file = new File([blob], safeName, { type: mime });
+                const entry = { blob, file, mime, safeName, sourceUrl: targetUrl };
+                fullFileCache.set(item.id, entry);
+                return entry;
+              } catch (err) {
+                lastErr = err;
+              }
+            }
+            throw lastErr;
+          })().finally(() => {
+            inflightFetch.delete(item.id);
+          });
+
+          inflightFetch.set(item.id, p);
+          return p;
         }
 
         // Render ulang tab kategori sesuai hasil normalisasi
@@ -974,6 +1164,22 @@
 
         const getCurrentItem = () => filtered[activeIdx] || null;
 
+        function resetActionButtonsForItem(item) {
+          btnActDl.classList.remove('neo-act-ready');
+          btnActDl.style.opacity = '1';
+          btnActDl.style.pointerEvents = 'auto';
+
+          if (item.type === 'gif') {
+            btnActDl.innerHTML = '<i class="ri-file-gif-fill"></i> SIMPAN GIF';
+            btnActMp4.style.display = 'inline-flex';
+            btnActIg.style.display = 'none';
+          } else {
+            btnActDl.innerHTML = '<i class="ri-download-2-fill"></i> UNDUH HD';
+            btnActMp4.style.display = 'none';
+            btnActIg.style.display = 'inline-flex';
+          }
+        }
+
         function renderThumbStrip() {
           if (filtered.length <= 1) {
             thumbStrip.style.display = 'none';
@@ -990,11 +1196,13 @@
               chip.innerHTML = '<span class="neo-thumb-preview"><i class="ri-play-fill"></i></span><span>' + item.thumbLabel + '</span>';
             } else {
               const thumbImg = document.createElement('img');
-              thumbImg.src = item.previewUrl || item.url;
+              const safeUrl = getIosSafeFullUrl(item);
+              thumbImg.src = item.previewUrl || safeUrl;
               thumbImg.className = 'neo-thumb-preview';
               thumbImg.alt = '';
               thumbImg.onerror = function() {
-                if (this.src !== item.url) this.src = item.url;
+                if (this.src !== safeUrl) this.src = safeUrl;
+                else if (this.src !== item.url) this.src = item.url;
               };
               const lbl = document.createElement('span');
               lbl.textContent = item.thumbLabel;
@@ -1016,15 +1224,7 @@
           stageCount.innerText = (activeIdx + 1) + ' / ' + filtered.length;
           captionBar.innerHTML = '<strong>photobinc</strong> ' + (item.caption || '');
 
-          if (item.type === 'gif') {
-            btnActDl.innerHTML = '<i class="ri-file-gif-fill"></i> SIMPAN GIF';
-            btnActMp4.style.display = 'inline-flex';
-            btnActIg.style.display = 'none';
-          } else {
-            btnActDl.innerHTML = '<i class="ri-download-2-fill"></i> UNDUH HD';
-            btnActMp4.style.display = 'none';
-            btnActIg.style.display = 'inline-flex';
-          }
+          resetActionButtonsForItem(item);
 
           const isLiked = likedSet.has(item.id);
           btnLike.classList.toggle('is-liked', isLiked);
@@ -1046,15 +1246,26 @@
             v.play().catch(() => {});
           } else {
             const img = document.createElement('img');
-            img.src = item.previewUrl || item.url;
+            const safeUrl = getIosSafeFullUrl(item);
+            img.src = item.previewUrl || safeUrl;
             img.alt = item.badge;
+            img.decoding = 'async';
             img.onerror = function() {
-              if (this.src !== item.url) this.src = item.url;
+              if (!img.dataset.step) {
+                img.dataset.step = '1';
+                img.src = safeUrl;
+              } else if (img.dataset.step === '1' && item.url !== safeUrl) {
+                img.dataset.step = '2';
+                img.src = item.url;
+              }
             };
             mediaSlot.appendChild(img);
           }
 
           renderThumbStrip();
+
+          // Pre-fetch file Full-HD iOS-Safe di latar belakang agar klik UNDUH HD di iPhone instan 0ms
+          fetchPureFullFile(item).catch(() => {});
         }
 
         function selectCategory(catKey) {
@@ -1102,28 +1313,58 @@
           renderStage();
         });
 
+        // Lightbox: Video pakai URL asli (HTTP Range 206 iOS), Foto pakai versi Full-HD iOS-Safe
+        let activeLbBlobUrl = null;
+        function closeLightbox() {
+          lbContent.innerHTML = '';
+          lightbox.style.display = 'none';
+          if (activeLbBlobUrl) {
+            const u = activeLbBlobUrl;
+            activeLbBlobUrl = null;
+            setTimeout(() => URL.revokeObjectURL(u), 2000);
+          }
+        }
+
         function openLightbox() {
           const item = getCurrentItem();
           if (!item) return;
           lbContent.innerHTML = '';
           if (item.type === 'video') {
             const v = document.createElement('video');
-            v.src = item.url; v.controls = true; v.autoplay = true; v.loop = true; v.playsInline = true;
+            v.src = item.url;
+            v.controls = true; v.autoplay = true; v.loop = true; v.playsInline = true;
+            v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
             lbContent.appendChild(v);
             v.play().catch(() => {});
+            if (lbTip) lbTip.innerText = 'Video kualitas asli (Full HD)';
           } else {
-            // Lightbox selalu menampilkan versi resolusi penuh (orig-true)
+            const cached = fullFileCache.get(item.id);
+            const safeUrl = getIosSafeFullUrl(item);
+            let fullSrc = safeUrl;
+            if (cached && cached.blob) {
+              activeLbBlobUrl = URL.createObjectURL(cached.blob);
+              fullSrc = activeLbBlobUrl;
+            }
             const img = document.createElement('img');
-            img.src = item.url;
+            img.src = fullSrc;
+            img.alt = item.badge;
+            img.onerror = function() {
+              if (this.src !== item.url) this.src = item.url;
+            };
             lbContent.appendChild(img);
+            if (lbTip) {
+              lbTip.innerText = isIOS
+                ? 'Kualitas asli Full HD — tekan & tahan gambar lalu pilih "Simpan ke Foto"'
+                : 'Kualitas asli penuh (Full HD)';
+            }
           }
           lightbox.style.display = 'flex';
         }
 
         btnZoom.addEventListener('click', openLightbox);
         mediaSlot.addEventListener('click', openLightbox);
-        btnCloseLb.addEventListener('click', () => { lbContent.innerHTML = ''; lightbox.style.display = 'none'; });
-        lightbox.addEventListener('click', e => { if (e.target === lightbox) { lbContent.innerHTML = ''; lightbox.style.display = 'none'; } });
+        btnCloseLb.addEventListener('click', closeLightbox);
+        lightbox.addEventListener('click', e => { if (e.target === lightbox) closeLightbox(); });
 
         document.getElementById('btn-copy-link').addEventListener('click', function() {
           const btn = this;
@@ -1142,40 +1383,122 @@
           });
         });
 
-        // FORCE DOWNLOAD FULL RESOLUSI VIA SERVER ENDPOINT (SUPPORT JPG 4:4:4 & PNG LOSSLESS)
-        function forceDownload(mediaUrl, aliasName, btnEl) {
-          const orig = btnEl.innerHTML;
-          btnEl.innerHTML = '<i class="ri-loader-4-line spin-anim"></i> MENGUNDUH...';
-          btnEl.style.pointerEvents = 'none';
-
-          const dlUrl = '/api/download?url=' + encodeURIComponent(mediaUrl) + '&name=' + encodeURIComponent(aliasName);
+        // Trigger download aman (Android & Desktop) dengan jeda revoke 10 detik agar unduhan mobile tidak putus
+        function triggerBlobDownload(blob, aliasName) {
+          const blobUrl = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.style.display = 'none';
-          a.href = dlUrl;
-          a.setAttribute('download', aliasName);
+          a.href = blobUrl;
+          a.download = aliasName;
           document.body.appendChild(a);
           a.click();
-          document.body.removeChild(a);
-
           setTimeout(() => {
-            btnEl.innerHTML = '<i class="ri-check-double-fill"></i> DIUNDUH!';
-            setTimeout(() => {
-              btnEl.innerHTML = orig;
-              btnEl.style.pointerEvents = 'auto';
-            }, 1800);
-          }, 800);
+            URL.revokeObjectURL(blobUrl);
+            if (a.parentNode) a.parentNode.removeChild(a);
+          }, 10000);
         }
 
-        // CONVERT GIF KE MP4 VIA SAME-ORIGIN PROXY (ANTI TAINTED CANVAS)
-        async function convertGifToMp4(gifUrl, aliasName, btnEl) {
+        // FORCE DOWNLOAD FULL HD LINTAS PERANGKAT (iOS PHOTOS + ANDROID + DESKTOP)
+        async function forceDownload(item, btnEl) {
+          const safeUrl = getIosSafeFullUrl(item);
+          const fallbackProxyUrl = '/api/download?url=' + encodeURIComponent(safeUrl) + '&name=' + encodeURIComponent(item.alias_name);
+
+          // JALUR CEPAT IPHONE 0ms: file sudah siap di RAM -> langsung buka Share Sheet tanpa await!
+          if (isIOS && fullFileCache.has(item.id) && navigator.canShare) {
+            const cached = fullFileCache.get(item.id);
+            if (navigator.canShare({ files: [cached.file] })) {
+              btnEl.classList.remove('neo-act-ready');
+              try {
+                await navigator.share({ files: [cached.file] });
+                resetActionButtonsForItem(item);
+                return;
+              } catch (err) {
+                if (err && err.name === 'AbortError') {
+                  resetActionButtonsForItem(item);
+                  return;
+                }
+              }
+            }
+          }
+
+          const orig = btnEl.innerHTML;
+          btnEl.classList.remove('neo-act-ready');
+          btnEl.innerHTML = '<i class="ri-loader-4-line spin-anim"></i> AMBIL HD...';
+          btnEl.style.opacity = '0.8';
+          btnEl.style.pointerEvents = 'none';
+
+          try {
+            const entry = await fetchPureFullFile(item);
+
+            if (isIOS) {
+              if (navigator.canShare && navigator.canShare({ files: [entry.file] })) {
+                try {
+                  await navigator.share({ files: [entry.file] });
+                  resetActionButtonsForItem(item);
+                  return;
+                } catch (shareErr) {
+                  if (shareErr && shareErr.name === 'AbortError') {
+                    resetActionButtonsForItem(item);
+                    return;
+                  }
+                  // Jika gestur Safari kedaluwarsa saat fetch, file sudah ada di RAM -> minta 1 ketukan instan
+                  if (shareErr && shareErr.name === 'NotAllowedError') {
+                    btnEl.style.opacity = '1';
+                    btnEl.style.pointerEvents = 'auto';
+                    btnEl.classList.add('neo-act-ready');
+                    btnEl.innerHTML = '<i class="ri-check-double-fill"></i> KETUK SIMPAN HD';
+                    return;
+                  }
+                }
+              }
+              // Fallback WebView iOS ketat yang tidak punya navigator.share({ files })
+              window.location.href = fallbackProxyUrl;
+              resetActionButtonsForItem(item);
+              return;
+            }
+
+            // Android & Desktop: unduh langsung file biner Full HD
+            triggerBlobDownload(entry.blob, entry.safeName);
+            btnEl.innerHTML = '<i class="ri-check-double-fill"></i> TERSIMPAN!';
+            setTimeout(() => {
+              if (getCurrentItem() && getCurrentItem().id === item.id) {
+                resetActionButtonsForItem(item);
+              }
+            }, 1800);
+          } catch (err) {
+            console.warn('Blob download fallback ke proxy server:', err);
+            window.location.href = fallbackProxyUrl;
+            btnEl.innerHTML = orig;
+          } finally {
+            btnEl.style.opacity = '1';
+            btnEl.style.pointerEvents = 'auto';
+          }
+        }
+
+        // CONVERT GIF KE MP4 (CEGAH WEBM DINAMAI .MP4 DI IPHONE + ANTI TAINTED CANVAS)
+        async function convertGifToMp4(item, btnEl) {
           const orig = btnEl.innerHTML;
           btnEl.innerHTML = '<i class="ri-loader-4-line spin-anim"></i> MERAKIT...';
           btnEl.style.pointerEvents = 'none';
           try {
             if (typeof SuperGif === 'undefined') throw new Error('Library GIF belum siap');
+            if (typeof MediaRecorder === 'undefined') throw new Error('MediaRecorder tidak tersedia');
+
+            let mimeType = 'video/mp4';
+            let outExt = '.mp4';
+            if (!MediaRecorder.isTypeSupported(mimeType)) {
+              if (isIOS) {
+                throw new Error('Safari versi ini tidak mendukung perekaman MP4 langsung.');
+              }
+              mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=h264')
+                ? 'video/webm;codecs=h264'
+                : 'video/webm';
+              outExt = '.webm';
+            }
+
             const img = document.createElement('img');
             img.crossOrigin = 'Anonymous';
-            img.src = '/api/download?url=' + encodeURIComponent(gifUrl) + '&name=' + encodeURIComponent(aliasName);
+            img.src = '/api/download?url=' + encodeURIComponent(item.url) + '&name=' + encodeURIComponent(item.alias_name);
             const wrap = document.createElement('div');
             wrap.style.display = 'none'; wrap.appendChild(img); document.body.appendChild(wrap);
 
@@ -1185,19 +1508,27 @@
               if (canvas.width % 2 !== 0) canvas.width += 1;
               if (canvas.height % 2 !== 0) canvas.height += 1;
               const stream = canvas.captureStream(25);
-              let mimeType = 'video/mp4';
-              if (!MediaRecorder.isTypeSupported(mimeType)) {
-                mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=h264') ? 'video/webm;codecs=h264' : 'video/webm';
-              }
               const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5000000 });
               const chunks = [];
               rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
               rec.onstop = () => {
-                const blobUrl = URL.createObjectURL(new Blob(chunks, { type: mimeType }));
-                const a = document.createElement('a');
-                a.style.display = 'none'; a.href = blobUrl; a.download = aliasName.replace(/\.gif$/i, '.mp4');
-                document.body.appendChild(a); a.click();
-                URL.revokeObjectURL(blobUrl); document.body.removeChild(a); document.body.removeChild(wrap);
+                const blob = new Blob(chunks, { type: mimeType });
+                const outName = item.alias_name.replace(/\.gif$/i, outExt);
+
+                if (isIOS && navigator.canShare) {
+                  const vFile = new File([blob], outName, { type: mimeType });
+                  if (navigator.canShare({ files: [vFile] })) {
+                    navigator.share({ files: [vFile] }).catch(() => {
+                      triggerBlobDownload(blob, outName);
+                    });
+                  } else {
+                    triggerBlobDownload(blob, outName);
+                  }
+                } else {
+                  triggerBlobDownload(blob, outName);
+                }
+
+                if (wrap.parentNode) document.body.removeChild(wrap);
                 btnEl.innerHTML = '<i class="ri-check-double-fill"></i> SELESAI!';
                 setTimeout(() => { btnEl.innerHTML = orig; btnEl.style.pointerEvents = 'auto'; }, 2500);
               };
@@ -1205,49 +1536,56 @@
               setTimeout(() => { gifObj.pause(); rec.stop(); }, 3500);
             });
           } catch (e) {
-            alert("HP kamu belum mendukung convert video langsung. Gunakan tombol 'Simpan GIF'.");
+            alert("Browser HP ini belum mendukung convert video langsung. Gunakan tombol 'SIMPAN GIF'.");
             btnEl.innerHTML = orig; btnEl.style.pointerEvents = 'auto';
           }
         }
 
-        // SHARE KE IG STORY / SOSMED (AMAN UNTUK FILE FULL-QUALITY > 3.8MB)
-        async function shareToSosmed(mediaUrl, aliasName, btnEl) {
+        // SHARE FILE FULL HD KE IG STORY / SOSMED (0ms DI IPHONE JIKA SUDAH DI RAM)
+        async function shareToSosmed(item, btnEl) {
+          if (fullFileCache.has(item.id) && navigator.canShare) {
+            const cached = fullFileCache.get(item.id);
+            if (navigator.canShare({ files: [cached.file] })) {
+              try {
+                await navigator.share({ files: [cached.file] });
+                return;
+              } catch (err) {
+                if (err && err.name === 'AbortError') return;
+              }
+            }
+          }
+
           const orig = btnEl.innerHTML;
           btnEl.innerHTML = '<i class="ri-loader-4-line spin-anim"></i> SIAPKAN...';
           btnEl.style.pointerEvents = 'none';
           try {
-            const proxyUrl = '/api/download?url=' + encodeURIComponent(mediaUrl) + '&name=' + encodeURIComponent(aliasName);
-            let res;
-            try {
-              res = await fetch(proxyUrl);
-              if (!res.ok) throw new Error('HTTP ' + res.status);
-            } catch (_) {
-              res = await fetch(mediaUrl);
-              if (!res.ok) throw new Error('HTTP ' + res.status);
-            }
-            const blob = await res.blob();
-            const safeMime = blob.type || (/\.png$/i.test(aliasName) ? 'image/png' : /\.mp4$/i.test(aliasName) ? 'video/mp4' : 'image/jpeg');
-            const file = new File([blob], aliasName, { type: safeMime });
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-              await navigator.share({ files: [file], title: 'Photobinc Moment', text: 'Seru banget foto di Photobinc!' });
+            const entry = await fetchPureFullFile(item);
+            if (navigator.canShare && navigator.canShare({ files: [entry.file] })) {
+              await navigator.share({ files: [entry.file] });
             } else if (navigator.share) {
-              await navigator.share({ title: 'Photobinc Moment', text: 'Cek hasil foto seruku di Photobinc!', url: mediaUrl });
+              await navigator.share({
+                title: 'Photobinc Moment',
+                text: 'Cek hasil foto seruku di Photobinc!',
+                url: getIosSafeFullUrl(item)
+              });
             } else {
               alert('Browser tidak mendukung Share langsung. Klik tombol UNDUH HD.');
             }
           } catch (e) {
-            if (navigator.share) {
-              navigator.share({ title: 'Photobinc Moment', url: mediaUrl }).catch(() => {});
+            if (e && e.name === 'AbortError') return;
+            if (e && e.name === 'NotAllowedError') {
+              alert('File Full HD sudah siap! Ketuk tombol IG Story / Share sekali lagi.');
             }
           } finally {
-            btnEl.innerHTML = orig; btnEl.style.pointerEvents = 'auto';
+            btnEl.innerHTML = orig;
+            btnEl.style.pointerEvents = 'auto';
           }
         }
 
-        btnActDl.addEventListener('click', function() { const it = getCurrentItem(); if (it) forceDownload(it.url, it.alias_name, this); });
-        btnActMp4.addEventListener('click', function() { const it = getCurrentItem(); if (it) convertGifToMp4(it.url, it.alias_name, this); });
-        btnActIg.addEventListener('click', function() { const it = getCurrentItem(); if (it) shareToSosmed(it.url, it.alias_name, this); });
-        btnActTt.addEventListener('click', function() { const it = getCurrentItem(); if (it) shareToSosmed(it.url, it.alias_name, this); });
+        btnActDl.addEventListener('click', function() { const it = getCurrentItem(); if (it) forceDownload(it, this); });
+        btnActMp4.addEventListener('click', function() { const it = getCurrentItem(); if (it) convertGifToMp4(it, this); });
+        btnActIg.addEventListener('click', function() { const it = getCurrentItem(); if (it) shareToSosmed(it, this); });
+        btnActTt.addEventListener('click', function() { const it = getCurrentItem(); if (it) shareToSosmed(it, this); });
 
         if (PB_ITEMS.length > 0) selectCategory(activeCat);
       })();
