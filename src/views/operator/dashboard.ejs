@@ -25,7 +25,7 @@
     }
     .op-header {
       background: #fff; border: 4px solid #111; padding: 20px 30px; border-radius: 12px;
-      box-shadow: 6px 6px 0px #111; margin-bottom: 28px;
+      box-shadow: 6px 6px 0px #111; margin-bottom: 24px;
       display: flex; justify-content: space-between; align-items: center;
     }
     .header-cyan { background: #e0f7fa; }
@@ -34,6 +34,78 @@
     .op-status { background: #111; color: #fff; border: 2px solid #111; padding: 8px 16px; font-family: 'Permanent Marker', cursive; font-size: 18px; border-radius: 8px; letter-spacing: 1px; }
     .status-red { color: #ff99c8; }
     .status-cyan { color: #90dbf4; }
+
+    /* PANEL KALIBRASI CETAK 4R */
+    .calib-panel {
+      background: #fff; border: 4px solid #111; border-radius: 12px;
+      box-shadow: 6px 6px 0px #111; padding: 18px 22px; margin-bottom: 28px;
+      display: flex; align-items: center; justify-content: space-between; gap: 22px; flex-wrap: wrap;
+    }
+    .calib-left { flex: 1; min-width: 300px; }
+    .calib-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+    .calib-title { font-family: 'Permanent Marker', cursive; font-size: 18px; margin: 0; color: #111; display: flex; align-items: center; gap: 7px; }
+    .calib-badge {
+      font-family: sans-serif; font-size: 11px; font-weight: 800;
+      background: #dcfce7; color: #166534; border: 2px solid #111;
+      padding: 2px 9px; border-radius: 99px;
+    }
+    .calib-desc { font-family: sans-serif; font-size: 12.5px; font-weight: 600; color: #475569; margin: 0 0 12px; line-height: 1.45; }
+    .calib-controls-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 12px; }
+    .calib-field {
+      background: #f8fafc; border: 2.5px solid #111; border-radius: 10px;
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .calib-field-highlight { background: #fef9c3; }
+    .calib-field label { font-family: sans-serif; font-size: 11px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.3px; }
+    .calib-stepper { display: flex; align-items: center; gap: 6px; }
+    .calib-step-btn {
+      width: 30px; height: 30px; border: 2px solid #111; border-radius: 7px;
+      background: #fff; color: #111; font-family: sans-serif; font-weight: 900; font-size: 16px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      box-shadow: 2px 2px 0 #111;
+    }
+    .calib-step-btn:active { transform: translate(1px, 1px); box-shadow: none; }
+    .calib-input {
+      width: 62px; height: 30px; border: 2px solid #111; border-radius: 7px;
+      text-align: center; font-family: sans-serif; font-weight: 800; font-size: 14px;
+      background: #fff; color: #111;
+    }
+    .calib-unit { font-family: sans-serif; font-size: 12px; font-weight: 800; color: #475569; }
+    .calib-presets-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .calib-preset-btn {
+      font-family: sans-serif; font-size: 12px; font-weight: 800;
+      background: #f1f5f9; color: #0f172a; border: 2px solid #111; border-radius: 8px;
+      padding: 6px 11px; cursor: pointer; box-shadow: 2px 2px 0 #111; transition: 0.12s;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .calib-preset-btn:hover { background: #e0f2fe; }
+    .calib-preset-btn:active { transform: translate(1px, 1px); box-shadow: none; }
+    .calib-preset-test { background: #111; color: #fef08a; }
+    .calib-preset-test:hover { background: #334155; color: #fff; }
+
+    /* Mini Preview Proporsi Kertas 4R */
+    .calib-preview-col {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      padding-left: 16px; border-left: 2px dashed #cbd5e1;
+    }
+    .calib-sheet-mini {
+      width: 84px; height: 126px; /* Rasio tepat 2:3 (4R) */
+      background: #ffffff; border: 2.5px solid #111;
+      box-shadow: 3px 3px 0 #111; position: relative;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .calib-img-mini {
+      background: linear-gradient(180deg, #1e293b 0%, #334155 86%, #ef4444 86%, #ef4444 100%);
+      border: 1px solid #0f172a;
+      display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+    }
+    .calib-img-mini span {
+      font-family: sans-serif; font-size: 6.5px; font-weight: 900; color: #fff;
+      letter-spacing: 0.3px; line-height: 1.5;
+    }
+    .calib-meta-txt { font-family: sans-serif; font-size: 11px; font-weight: 800; color: #0f172a; text-align: center; line-height: 1.35; }
+    .calib-meta-sub { font-size: 10px; font-weight: 700; color: #64748b; }
+
     .op-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 28px; margin-bottom: 48px; }
     .op-card {
       background: #fff; border: 4px solid #111; box-shadow: 6px 6px 0px #111;
@@ -130,6 +202,7 @@
       .op-wrapper { padding: 18px; }
       .op-header { flex-direction: column; text-align: center; gap: 12px; }
       .op-title { font-size: 22px; }
+      .calib-preview-col { border-left: none; border-top: 2px dashed #cbd5e1; padding-left: 0; padding-top: 12px; width: 100%; }
     }
   </style>
 </head>
@@ -154,6 +227,71 @@
       <h1 class="op-title"><i class="ri-printer-fill"></i> ANTREAN MESIN CETAK</h1>
       <div class="op-status" id="op-counter">Sisa Antrean: <span class="status-cyan">0</span></div>
     </div>
+
+    <!-- PANEL KALIBRASI MARGIN PUTIH 4R (ANTI-KEPOTONG & 0% GEPENG) -->
+    <div class="calib-panel">
+      <div class="calib-left">
+        <div class="calib-title-row">
+          <h2 class="calib-title"><i class="ri-equalizer-line"></i> KALIBRASI AREA AMAN CETAK 4R (BORDERLESS)</h2>
+          <span class="calib-badge"><i class="ri-lock-line"></i> RASIO 2:3 TERKUNCI • FULL HD</span>
+        </div>
+        <p class="calib-desc">
+          Tambahkan ruang putih bawah agar footer <strong>&copy; PHOTOBINC</strong> terangkat dari area potong printer Epson tanpa membuat foto gepeng atau turun kualitas.
+          Pastikan di dialog Print browser: <strong>Margins = None</strong> &amp; <strong>Scale = Default (100%)</strong>.
+        </p>
+
+        <div class="calib-controls-row">
+          <div class="calib-field calib-field-highlight">
+            <label for="calib-bottom">Angkat Bawah (Footer)</label>
+            <div class="calib-stepper">
+              <button type="button" class="calib-step-btn" onclick="stepCalib('bottom', -0.5)">−</button>
+              <input type="number" id="calib-bottom" class="calib-input" min="0" max="20" step="0.5" value="5" oninput="onCalibInput()" />
+              <button type="button" class="calib-step-btn" onclick="stepCalib('bottom', 0.5)">+</button>
+              <span class="calib-unit">mm</span>
+            </div>
+          </div>
+
+          <div class="calib-field">
+            <label for="calib-top">Margin Atas</label>
+            <div class="calib-stepper">
+              <button type="button" class="calib-step-btn" onclick="stepCalib('top', -0.5)">−</button>
+              <input type="number" id="calib-top" class="calib-input" min="0" max="15" step="0.5" value="1" oninput="onCalibInput()" />
+              <button type="button" class="calib-step-btn" onclick="stepCalib('top', 0.5)">+</button>
+              <span class="calib-unit">mm</span>
+            </div>
+          </div>
+
+          <div class="calib-field">
+            <label for="calib-side">Margin Kiri &amp; Kanan</label>
+            <div class="calib-stepper">
+              <button type="button" class="calib-step-btn" onclick="stepCalib('side', -0.5)">−</button>
+              <input type="number" id="calib-side" class="calib-input" min="0" max="15" step="0.5" value="0" oninput="onCalibInput()" />
+              <button type="button" class="calib-step-btn" onclick="stepCalib('side', 0.5)">+</button>
+              <span class="calib-unit">mm</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="calib-presets-row">
+          <button type="button" class="calib-preset-btn" onclick="applyCalibPreset(0, 0, 0)">Full 0mm (Bawaan)</button>
+          <button type="button" class="calib-preset-btn" onclick="applyCalibPreset(1, 4, 0)">Epson Min (4mm)</button>
+          <button type="button" class="calib-preset-btn" onclick="applyCalibPreset(1, 6, 0)">Epson Std/Max (6mm)</button>
+          <button type="button" class="calib-preset-btn calib-preset-test" onclick="printCalibrationTestSheet()">
+            <i class="ri-ruler-2-line"></i> Tes Cetak Pola 4R
+          </button>
+        </div>
+      </div>
+
+      <div class="calib-preview-col">
+        <div class="calib-sheet-mini" id="calib-sheet-mini">
+          <div class="calib-img-mini" id="calib-img-mini">
+            <span>&copy; PHOTOBINC</span>
+          </div>
+        </div>
+        <div class="calib-meta-txt" id="calib-meta-txt">Skala: 96.1%</div>
+      </div>
+    </div>
+
     <div class="op-grid" id="op-queue-container">
       <div class="op-empty">Memuat data...</div>
     </div>
@@ -180,6 +318,218 @@
       }
     }
 
+    // =========================================================================
+    // MANAJEMEN KALIBRASI MARGIN 4R (101.6mm x 152.4mm) — TERKUNCI PROPORSIONAL
+    // =========================================================================
+    const CALIB_STORAGE_KEY = 'pb_vercel_4r_print_calib_v1';
+    const SHEET_4R_W = 101.6;
+    const SHEET_4R_H = 152.4;
+
+    function clampNum(val, min, max, fallback) {
+      const n = parseFloat(val);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.round(Math.max(min, Math.min(max, n)) * 10) / 10;
+    }
+
+    function loadPrintCalib() {
+      try {
+        const raw = localStorage.getItem(CALIB_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            top: clampNum(parsed.top, 0, 15, 1),
+            bottom: clampNum(parsed.bottom, 0, 20, 5),
+            side: clampNum(parsed.side, 0, 15, 0)
+          };
+        }
+      } catch (e) {}
+      return { top: 1, bottom: 5, side: 0 };
+    }
+
+    function savePrintCalib(calib) {
+      try {
+        localStorage.setItem(CALIB_STORAGE_KEY, JSON.stringify(calib));
+      } catch (e) {}
+    }
+
+    function getCurrentCalib() {
+      const topEl = document.getElementById('calib-top');
+      const botEl = document.getElementById('calib-bottom');
+      const sidEl = document.getElementById('calib-side');
+      return {
+        top: clampNum(topEl ? topEl.value : 1, 0, 15, 1),
+        bottom: clampNum(botEl ? botEl.value : 5, 0, 20, 5),
+        side: clampNum(sidEl ? sidEl.value : 0, 0, 15, 0)
+      };
+    }
+
+    // Hitung ukuran cetak gambar tepat sesuai rasio asli (naturalWidth / naturalHeight) -> 0% gepeng
+    function computeProportional4RLayout(calib, natW, natH) {
+      const innerW = Math.max(20, SHEET_4R_W - (calib.side * 2));
+      const innerH = Math.max(20, SHEET_4R_H - calib.top - calib.bottom);
+      const imgRatio = (natW > 0 && natH > 0) ? (natW / natH) : (2 / 3);
+      const boxRatio = innerW / innerH;
+
+      let renderW, renderH;
+      if (imgRatio > boxRatio) {
+        renderW = innerW;
+        renderH = innerW / imgRatio;
+      } else {
+        renderH = innerH;
+        renderW = innerH * imgRatio;
+      }
+
+      const extraV = Math.max(0, innerH - renderH);
+      const finalTop = calib.top + (extraV / 2);
+      const finalLeft = (SHEET_4R_W - renderW) / 2;
+      const scalePct = (renderH / SHEET_4R_H) * 100;
+
+      return {
+        renderW,
+        renderH,
+        finalTop,
+        finalLeft,
+        sideBlankEach: finalLeft,
+        scalePct
+      };
+    }
+
+    function updateCalibPreviewUI(calib) {
+      const sheetEl = document.getElementById('calib-sheet-mini');
+      const imgEl = document.getElementById('calib-img-mini');
+      const metaEl = document.getElementById('calib-meta-txt');
+      if (!sheetEl || !imgEl || !metaEl) return;
+
+      const layout = computeProportional4RLayout(calib, 3750, 5625);
+      const wPct = (layout.renderW / SHEET_4R_W) * 100;
+      const hPct = (layout.renderH / SHEET_4R_H) * 100;
+      const tPct = (layout.finalTop / SHEET_4R_H) * 100;
+      const lPct = (layout.finalLeft / SHEET_4R_W) * 100;
+
+      imgEl.style.position = 'absolute';
+      imgEl.style.width = wPct.toFixed(2) + '%';
+      imgEl.style.height = hPct.toFixed(2) + '%';
+      imgEl.style.top = tPct.toFixed(2) + '%';
+      imgEl.style.left = lPct.toFixed(2) + '%';
+
+      metaEl.innerHTML =
+        `Skala: ${layout.scalePct.toFixed(1)}%<br/>` +
+        `<span class="calib-meta-sub">${layout.renderW.toFixed(1)}×${layout.renderH.toFixed(1)} mm<br/>Kiri/Kanan: ${layout.sideBlankEach.toFixed(1)} mm</span>`;
+    }
+
+    function setCalibValues(top, bottom, side) {
+      const calib = {
+        top: clampNum(top, 0, 15, 1),
+        bottom: clampNum(bottom, 0, 20, 5),
+        side: clampNum(side, 0, 15, 0)
+      };
+      document.getElementById('calib-top').value = calib.top;
+      document.getElementById('calib-bottom').value = calib.bottom;
+      document.getElementById('calib-side').value = calib.side;
+      savePrintCalib(calib);
+      updateCalibPreviewUI(calib);
+    }
+
+    function stepCalib(field, delta) {
+      const cur = getCurrentCalib();
+      cur[field] = cur[field] + delta;
+      setCalibValues(cur.top, cur.bottom, cur.side);
+    }
+
+    function onCalibInput() {
+      const cur = getCurrentCalib();
+      savePrintCalib(cur);
+      updateCalibPreviewUI(cur);
+    }
+
+    function applyCalibPreset(top, bottom, side) {
+      setCalibValues(top, bottom, side);
+    }
+
+    (function initCalibUI() {
+      const saved = loadPrintCalib();
+      setCalibValues(saved.top, saved.bottom, saved.side);
+    })();
+
+    function printCalibrationTestSheet() {
+      const calib = getCurrentCalib();
+      const layout = computeProportional4RLayout(calib, 3750, 5625);
+
+      const oldFrame = document.getElementById('pb-print-frame');
+      if (oldFrame) oldFrame.remove();
+
+      const printFrame = document.createElement('iframe');
+      printFrame.id = 'pb-print-frame';
+      printFrame.style.cssText = 'position:fixed;top:-9999px;left:-9999px;border:none;width:1px;height:1px;opacity:0;pointer-events:none;';
+      document.body.appendChild(printFrame);
+
+      const doc = printFrame.contentWindow.document;
+      doc.open();
+      doc.write(`<!DOCTYPE html><html><head><title>Tes Kalibrasi 4R</title><style>
+        @page { size: 101.6mm 152.4mm; margin: 0 !important; }
+        * { margin: 0 !important; padding: 0 !important; box-sizing: border-box !important; }
+        html, body {
+          width: 101.6mm !important; height: 152.4mm !important; overflow: hidden !important;
+          background: #ffffff !important; font-family: sans-serif !important;
+          -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+        }
+        .sheet { position: relative !important; width: 101.6mm !important; height: 152.4mm !important; background: #ffffff !important; }
+        .art {
+          position: absolute !important;
+          top: ${layout.finalTop.toFixed(3)}mm !important;
+          left: ${layout.finalLeft.toFixed(3)}mm !important;
+          width: ${layout.renderW.toFixed(3)}mm !important;
+          height: ${layout.renderH.toFixed(3)}mm !important;
+          border: 0.6mm solid #111 !important;
+          background: #f1f5f9 !important;
+          display: flex !important; flex-direction: column !important; justify-content: space-between !important;
+        }
+        .cut-mid {
+          position: absolute !important; top: 0 !important; bottom: 0 !important; left: 50% !important;
+          border-left: 0.3mm dashed #ef4444 !important;
+        }
+        .top-bar {
+          background: #0f172a !important; color: #fff !important; text-align: center !important;
+          padding: 2mm !important; font-size: 9pt !important; font-weight: 800 !important;
+        }
+        .mid-info {
+          text-align: center !important; padding: 4mm !important; font-size: 8.5pt !important; color: #0f172a !important; line-height: 1.5 !important;
+        }
+        .footer-bar {
+          background: #ef4444 !important; color: #fff !important;
+          display: flex !important; justify-content: space-around !important; align-items: center !important;
+          height: 5.5mm !important; font-size: 8pt !important; font-weight: 900 !important;
+        }
+      </style></head><body>
+        <div class="sheet">
+          <div class="art">
+            <div class="cut-mid"></div>
+            <div class="top-bar">TES KALIBRASI 4R BORDERLESS</div>
+            <div class="mid-info">
+              <strong>Bawah: ${calib.bottom}mm | Atas: ${calib.top}mm | Samping: ${calib.side}mm</strong><br/>
+              Ukuran Cetak: ${layout.renderW.toFixed(1)} × ${layout.renderH.toFixed(1)} mm (${layout.scalePct.toFixed(1)}%)<br/>
+              Pastikan bar merah &copy; PHOTOBINC di bawah<br/>tercetak utuh dan tidak terpotong.
+            </div>
+            <div class="footer-bar">
+              <span>&copy; PHOTOBINC</span>
+              <span>&copy; PHOTOBINC</span>
+            </div>
+          </div>
+        </div>
+      </body></html>`);
+      doc.close();
+
+      setTimeout(() => {
+        try {
+          printFrame.contentWindow.focus();
+          printFrame.contentWindow.print();
+        } catch (e) {}
+      }, 150);
+    }
+
+    // =========================================================================
+    // ANTREAN PEMBAYARAN & CETAK
+    // =========================================================================
     let lastPaymentSig = null;
     let lastQueueSig = null;
 
@@ -446,6 +796,7 @@
 
       const fullQualityUrl = ensureFullOriginalUrl(url);
       const isStrip = !String(pkgName || '').toLowerCase().includes('news');
+      const calib = getCurrentCalib();
 
       const resetBtn = () => {
         btnEl.innerHTML = origHtml;
@@ -464,12 +815,18 @@
 
         const doc = printFrame.contentWindow.document;
 
-        // Strip: Borderless 4R penuh (4in x 6in = 101.6mm x 152.4mm, rasio pas 2:3), 0 margin, tanpa sharpening
-        // Newspaper: A4 (210mm x 297mm), tanpa sharpening
+        // Hitung dimensi proporsional tepat dari resolusi asli gambar (naturalWidth / naturalHeight)
+        // -> 0% gepeng & file asli dikirim langsung ke spooler printer (kualitas maksimal)
+        const layout = computeProportional4RLayout(
+          calib,
+          preloader.naturalWidth || 3750,
+          preloader.naturalHeight || 5625
+        );
+
         const printStyle = isStrip
           ? `
             @page {
-              size: 4in 6in;
+              size: 101.6mm 152.4mm;
               margin: 0 !important;
             }
             * {
@@ -479,25 +836,26 @@
               box-sizing: border-box !important;
             }
             html, body {
-              width: 4in !important;
-              height: 6in !important;
+              width: 101.6mm !important;
+              height: 152.4mm !important;
               overflow: hidden !important;
-              background: #fff !important;
+              background: #ffffff !important;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
             .print-sheet {
-              width: 4in !important;
-              height: 6in !important;
+              width: 101.6mm !important;
+              height: 152.4mm !important;
               overflow: hidden !important;
               position: relative !important;
-              background: #fff !important;
+              background: #ffffff !important;
             }
             #print-img {
-              width: 100% !important;
-              height: 100% !important;
-              object-fit: cover !important;
-              object-position: center center !important;
+              position: absolute !important;
+              top: ${layout.finalTop.toFixed(3)}mm !important;
+              left: ${layout.finalLeft.toFixed(3)}mm !important;
+              width: ${layout.renderW.toFixed(3)}mm !important;
+              height: ${layout.renderH.toFixed(3)}mm !important;
               display: block !important;
               image-rendering: auto !important;
               filter: none !important;
@@ -511,13 +869,14 @@
             * {
               margin: 0 !important;
               padding: 0 !important;
+              border: 0 !important;
               box-sizing: border-box !important;
             }
             html, body {
               width: 210mm !important;
               height: 297mm !important;
               overflow: hidden !important;
-              background: #fff !important;
+              background: #ffffff !important;
               display: flex !important;
               justify-content: center !important;
               align-items: center !important;
@@ -528,7 +887,7 @@
               width: 204mm !important;
               height: 288mm !important;
               position: relative !important;
-              background: #fff !important;
+              background: #ffffff !important;
             }
             #print-img {
               width: 100% !important;
