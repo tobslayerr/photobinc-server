@@ -123,6 +123,25 @@ jQuery(document).ready(function ($) {
     return String(container.data('prefix') || '').startsWith('news') ? 2 : 6;
   }
 
+  function getCanvasScales(container) {
+    const isNews = String(container.data('prefix') || '').startsWith('news');
+    const canvasW = parseDec(container.find('.canvas-w').val(), 1200) || 1200;
+    const canvasH = parseDec(container.find('.canvas-h').val(), isNews ? 1600 : 1800) || (isNews ? 1600 : 1800);
+    const previewArea = container.find('.ve-canvas');
+    const previewImg = container.find('.ve-img');
+    const dispW = previewArea.width();
+    const dispH = previewArea.height();
+    const scaleX = dispW / canvasW;
+    const imgDom = previewImg[0];
+    const imgLoaded =
+      Boolean((previewImg.attr('src') || '').trim()) &&
+      imgDom &&
+      imgDom.complete &&
+      imgDom.naturalHeight > 0;
+    const scaleY = imgLoaded && dispH > 50 ? dispH / canvasH : scaleX;
+    return { canvasW, canvasH, scaleX, scaleY };
+  }
+
   function getSlots(container) {
     const maxPoses = getMaxPoses(container);
     const list = [];
@@ -358,7 +377,6 @@ jQuery(document).ready(function ($) {
         for (let px = x0; px <= x1; px++) {
           const pIdx = py * sw + px;
           if (validIdSet.has(regionIdMap[pIdx]) || data[pIdx * 4 + 3] < 210) {
-            // Pastikan dekat dengan area lubang valid
             if (
               validIdSet.has(regionIdMap[pIdx]) ||
               (px > 0 && validIdSet.has(regionIdMap[pIdx - 1])) ||
@@ -373,16 +391,7 @@ jQuery(document).ready(function ($) {
       }
     });
 
-    const scaleX = natW / sw;
-    const scaleY = natH / sh;
-    const rawBoxes = selectedRegions.map((r) => ({
-      x: Math.floor(r.minX * scaleX),
-      y: Math.floor(r.minY * scaleY),
-      w: Math.ceil(r.bw * scaleX),
-      h: Math.ceil(r.bh * scaleY),
-    }));
-
-    const result = { natW, natH, sw, sh, rawBoxes, photoHoleMask };
+    const result = { natW, natH, sw, sh, regions: selectedRegions, photoHoleMask };
     holeScanCache.set(cacheKey, result);
     return result;
   }
@@ -507,9 +516,8 @@ jQuery(document).ready(function ($) {
   $('.visual-editor-container').on('click', '.btn-bleed-plus, .btn-bleed-minus', function () {
     const container = $(this).closest('.visual-editor-container');
     const isPlus = $(this).hasClass('btn-bleed-plus');
-    const canvasW = parseDec(container.find('.canvas-w').val(), 1200) || 1200;
-    const canvasH = parseDec(container.find('.canvas-h').val(), 1800) || 1800;
-    // Step proporsional: ~10px di 3750px, ~4px di 1200px
+    const { canvasW, canvasH } = getCanvasScales(container);
+    // Step proporsional terhadap canvas aktif: ~10px di 3750px, ~4px di 1200px
     const step = Math.max(4, Math.round(canvasW * 0.003));
     const current = getSlots(container);
     const updated = applySmartBleed(current, canvasW, canvasH, isPlus ? step : -step);
@@ -522,8 +530,7 @@ jQuery(document).ready(function ($) {
 
   $('.visual-editor-container').on('click', '.btn-equalize-size', function () {
     const container = $(this).closest('.visual-editor-container');
-    const canvasW = parseDec(container.find('.canvas-w').val(), 1200) || 1200;
-    const canvasH = parseDec(container.find('.canvas-h').val(), 1800) || 1800;
+    const { canvasW, canvasH } = getCanvasScales(container);
     const slots = getSlots(container);
     const ref = slots.find((s) => s.w > 0 && s.h > 0);
     if (!ref) return alert('Belum ada kotak referensi.');
@@ -542,7 +549,7 @@ jQuery(document).ready(function ($) {
 
   $('.visual-editor-container').on('click', '.btn-mirror-cols', function () {
     const container = $(this).closest('.visual-editor-container');
-    const canvasW = parseDec(container.find('.canvas-w').val(), 1200) || 1200;
+    const { canvasW } = getCanvasScales(container);
     const slots = getSlots(container);
     const leftSlots = slots.slice(0, 3);
     if (leftSlots.every((s) => s.w <= 0)) {
@@ -642,13 +649,7 @@ jQuery(document).ready(function ($) {
         if (!isDigital) {
           const imgEl = container.find('.ve-img');
           imgEl.attr('src', upJson.url);
-          imgEl.one('load', function () {
-            if (this.naturalWidth && this.naturalHeight) {
-              container.find('.canvas-w').val(this.naturalWidth);
-              container.find('.canvas-h').val(this.naturalHeight);
-            }
-            updateVisualEditor(container);
-          });
+          imgEl.one('load', () => updateVisualEditor(container));
         }
         btn.text('Berhasil!');
       } catch (err) {
@@ -710,10 +711,9 @@ jQuery(document).ready(function ($) {
   // 4. Render & Sync Kotak Koordinat
   // =========================================================================
   function updateVisualEditor(container) {
-    const canvasW = parseDec(container.find('.canvas-w').val(), 1200) || 1200;
-    const canvasH = parseDec(container.find('.canvas-h').val(), 1800) || 1800;
     const previewArea = container.find('.ve-canvas');
     const previewImg = container.find('.ve-img');
+    const { canvasW, canvasH, scaleX, scaleY } = getCanvasScales(container);
 
     if (!previewImg.attr('src')) {
       previewArea.css('aspect-ratio', canvasW + '/' + canvasH);
@@ -721,8 +721,7 @@ jQuery(document).ready(function ($) {
       previewArea.css('aspect-ratio', 'auto');
     }
 
-    const scale = previewArea.width() / canvasW;
-    if (!scale || !Number.isFinite(scale)) return;
+    if (!scaleX || !Number.isFinite(scaleX) || !scaleY || !Number.isFinite(scaleY)) return;
 
     container.find('.ve-box').each(function () {
       const pose = $(this).data('pose');
@@ -731,7 +730,7 @@ jQuery(document).ready(function ($) {
       const x = parseDec(container.find('.pose-x-' + pose).val(), 0);
       const y = parseDec(container.find('.pose-y-' + pose).val(), 0);
       if (w > 0 && h > 0) {
-        $(this).css({ display: 'flex', width: w * scale, height: h * scale, left: x * scale, top: y * scale });
+        $(this).css({ display: 'flex', width: w * scaleX, height: h * scaleY, left: x * scaleX, top: y * scaleY });
       } else {
         $(this).hide();
       }
@@ -750,11 +749,9 @@ jQuery(document).ready(function ($) {
     start: function () { $(this).focus(); },
     drag: function (event, ui) {
       const container = $(this).closest('.visual-editor-container');
-      const canvas = container.find('.ve-canvas');
       const pose = $(this).data('pose');
-      const canvasW = parseDec(container.find('.canvas-w').val(), 1200) || 1200;
-      const scale = canvas.width() / canvasW;
-      if (!scale || !Number.isFinite(scale)) return;
+      const { scaleX, scaleY } = getCanvasScales(container);
+      if (!scaleX || !Number.isFinite(scaleX) || !scaleY || !Number.isFinite(scaleY)) return;
 
       const guideX = container.find('.guide-x').hide();
       const guideY = container.find('.guide-y').hide();
@@ -784,8 +781,8 @@ jQuery(document).ready(function ($) {
         }
       });
 
-      container.find('.pose-x-' + pose).val(roundDec(ui.position.left / scale, 1));
-      container.find('.pose-y-' + pose).val(roundDec(ui.position.top / scale, 1));
+      container.find('.pose-x-' + pose).val(roundDec(ui.position.left / scaleX, 1));
+      container.find('.pose-y-' + pose).val(roundDec(ui.position.top / scaleY, 1));
     },
     stop: function () {
       const container = $(this).closest('.visual-editor-container');
@@ -801,12 +798,9 @@ jQuery(document).ready(function ($) {
     e.stopPropagation();
     const $box = $(this).closest('.ve-box');
     const container = $box.closest('.visual-editor-container');
-    const canvas = container.find('.ve-canvas');
     const pose = $box.data('pose');
-    const canvasW = parseDec(container.find('.canvas-w').val(), 1200) || 1200;
-    const canvasH = parseDec(container.find('.canvas-h').val(), 1800) || 1800;
-    const scale = canvas.width() / canvasW;
-    if (!scale || !Number.isFinite(scale)) return;
+    const { canvasW, canvasH, scaleX, scaleY } = getCanvasScales(container);
+    if (!scaleX || !Number.isFinite(scaleX) || !scaleY || !Number.isFinite(scaleY)) return;
 
     $box.focus();
     resizeState = {
@@ -815,7 +809,8 @@ jQuery(document).ready(function ($) {
       pose,
       canvasW,
       canvasH,
-      scale,
+      scaleX,
+      scaleY,
       startX: e.pageX,
       startY: e.pageY,
       origX: parseDec(container.find('.pose-x-' + pose).val(), 0),
@@ -898,7 +893,7 @@ jQuery(document).ready(function ($) {
   // =========================================================================
   // 7. Drag-to-Draw di Kanvas Kosong + Mousemove/Mouseup Handler Gabungan
   // =========================================================================
-  let drawState = { isDrawing: false, startX: 0, startY: 0, pose: null, container: null, canvas: null, scale: 1 };
+  let drawState = { isDrawing: false, startX: 0, startY: 0, pose: null, container: null, canvas: null, scaleX: 1, scaleY: 1 };
   $('.ve-canvas').on('mousedown', function (e) {
     if ($(e.target).closest('.ve-box').length) return;
     const container = $(this).closest('.visual-editor-container');
@@ -909,11 +904,10 @@ jQuery(document).ready(function ($) {
     }
     if (!poseToDraw) return alert('Kapasitas kotak penuh!');
     const canvas = $(this), offset = canvas.offset();
-    const canvasW = parseDec(container.find('.canvas-w').val(), 1200) || 1200;
-    const scale = canvas.width() / canvasW;
-    if (!scale || !Number.isFinite(scale)) return;
+    const { scaleX, scaleY } = getCanvasScales(container);
+    if (!scaleX || !Number.isFinite(scaleX) || !scaleY || !Number.isFinite(scaleY)) return;
 
-    drawState = { isDrawing: true, startX: e.pageX - offset.left, startY: e.pageY - offset.top, pose: poseToDraw, container, canvas, scale };
+    drawState = { isDrawing: true, startX: e.pageX - offset.left, startY: e.pageY - offset.top, pose: poseToDraw, container, canvas, scaleX, scaleY };
     container.find('.ve-box-p' + poseToDraw).css({ display: 'flex', left: drawState.startX, top: drawState.startY, width: 0, height: 0 });
     e.preventDefault();
   });
@@ -921,8 +915,8 @@ jQuery(document).ready(function ($) {
   $(document).on('mousemove', function (e) {
     if (resizeState) {
       const r = resizeState;
-      const dx = (e.pageX - r.startX) / r.scale;
-      const dy = (e.pageY - r.startY) / r.scale;
+      const dx = (e.pageX - r.startX) / r.scaleX;
+      const dy = (e.pageY - r.startY) / r.scaleY;
       let x = r.origX, y = r.origY, w = r.origW, h = r.origH;
       const minSize = 30;
 
@@ -972,10 +966,10 @@ jQuery(document).ready(function ($) {
     if (width < 15 || height < 15) {
       box.hide();
     } else {
-      drawState.container.find('.pose-x-' + drawState.pose).val(roundDec(left / drawState.scale, 1));
-      drawState.container.find('.pose-y-' + drawState.pose).val(roundDec(top / drawState.scale, 1));
-      drawState.container.find('.pose-w-' + drawState.pose).val(roundDec(width / drawState.scale, 1));
-      drawState.container.find('.pose-h-' + drawState.pose).val(roundDec(height / drawState.scale, 1));
+      drawState.container.find('.pose-x-' + drawState.pose).val(roundDec(left / drawState.scaleX, 1));
+      drawState.container.find('.pose-y-' + drawState.pose).val(roundDec(top / drawState.scaleY, 1));
+      drawState.container.find('.pose-w-' + drawState.pose).val(roundDec(width / drawState.scaleX, 1));
+      drawState.container.find('.pose-h-' + drawState.pose).val(roundDec(height / drawState.scaleY, 1));
       box.focus();
       if (drawState.container.find('.ve-canvas').hasClass('is-xray')) runLeakCheck(drawState.container);
     }
@@ -1029,26 +1023,35 @@ jQuery(document).ready(function ($) {
       const maxPoses = getMaxPoses(container);
       const scan = await scanTransparentHoles(rawSrc, maxPoses);
 
-      // 1. Otomatis sesuaikan ukuran canvas dengan resolusi asli PNG (ukuran berapapun!)
-      container.find('.canvas-w').val(scan.natW);
-      container.find('.canvas-h').val(scan.natH);
+      // 1. Pertahankan Canvas W & H yang sudah ada (TIDAK diubah otomatis)
+      const canvasW = parseDec(container.find('.canvas-w').val(), 0) || scan.natW;
+      const canvasH = parseDec(container.find('.canvas-h').val(), 0) || scan.natH;
 
-      // 2. Tambahkan Smart Auto-Bleed proporsional (~0.45% sisi panjang: ~24px di 5625px, ~8px di 1800px)
-      //    dan dijamin tidak menabrak lubang tetangga agar foto & Live Photo 100% bebas putih!
-      const autoBleed = Math.max(8, Math.min(28, Math.round(Math.max(scan.natW, scan.natH) * 0.0045)));
-      let boxes = applySmartBleed(scan.rawBoxes, scan.natW, scan.natH, autoBleed);
+      // 2. Skalakan posisi & ukuran lubang langsung ke koordinat Canvas W & H aktif
+      const scaleX = canvasW / scan.sw;
+      const scaleY = canvasH / scan.sh;
+      const mappedBoxes = scan.regions.map((r) => ({
+        x: Math.floor(r.minX * scaleX),
+        y: Math.floor(r.minY * scaleY),
+        w: Math.ceil(r.bw * scaleX),
+        h: Math.ceil(r.bh * scaleY),
+      }));
 
-      // 3. Urutkan sesuai pilihan (Baris: 1-2/3-4/5-6 atau Kolom: 1-2-3|4-5-6)
+      // 3. Tambahkan Smart Auto-Bleed proporsional terhadap Canvas W & H aktif
+      const autoBleed = Math.max(4, Math.min(28, Math.round(Math.max(canvasW, canvasH) * 0.0045)));
+      let boxes = applySmartBleed(mappedBoxes, canvasW, canvasH, autoBleed);
+
+      // 4. Urutkan sesuai pilihan (Baris: 1-2/3-4/5-6 atau Kolom: 1-2-3|4-5-6)
       const sortMode = container.find('.ve-sort-select').val() || 'row';
       if (sortMode === 'col') {
-        const colTol = Math.max(25, scan.natW * 0.14);
+        const colTol = Math.max(20, canvasW * 0.14);
         boxes.sort((a, b) => (Math.abs(a.x - b.x) > colTol ? a.x - b.x : a.y - b.y));
       } else {
-        const rowTol = Math.max(25, scan.natH * 0.06);
+        const rowTol = Math.max(20, canvasH * 0.06);
         boxes.sort((a, b) => (Math.abs(a.y - b.y) > rowTol ? a.y - b.y : a.x - b.x));
       }
 
-      // 4. Tulis ke input koordinat
+      // 5. Tulis ke input koordinat
       for (let p = 1; p <= maxPoses; p++) {
         container.find('.pose-x-' + p).val(0);
         container.find('.pose-y-' + p).val(0);
@@ -1064,7 +1067,7 @@ jQuery(document).ready(function ($) {
 
       updateVisualEditor(container);
 
-      // 5. Otomatis aktifkan X-Ray Cek Bocor agar admin langsung melihat 0 bocor
+      // 6. Otomatis aktifkan X-Ray Cek Bocor agar admin langsung melihat 0 bocor
       container.find('.ve-canvas').addClass('is-xray');
       container.find('.btn-toggle-xray').addClass('is-active');
       await runLeakCheck(container);
