@@ -40,24 +40,65 @@ function isImageKitHost(hostname, allowedHostnames) {
   return Boolean(allowedHostnames && allowedHostnames.has(hostname));
 }
 
+// URL asli 100% (tanpa kompresi/transformasi CDN & tanpa header attachment)
 function withImageKitOriginal(url, allowedHostnames = null) {
   if (!url) return '';
   try {
     const u = new URL(url);
     if (isImageKitHost(u.hostname, allowedHostnames)) {
       u.searchParams.set('tr', 'orig-true');
+      u.searchParams.delete('ik-attachment');
       return u.toString();
     }
   } catch (_) {}
   return url;
 }
 
+// URL Preview khusus layar Retina HP: tajam (1200px), ringan, & paksa JPEG (anti-WebP & anti-blur di Safari iOS)
 function withImageKitPreview(url, isImage, allowedHostnames = null) {
   if (!isImage || !url) return url;
   try {
     const u = new URL(url);
     if (isImageKitHost(u.hostname, allowedHostnames)) {
-      u.searchParams.set('tr', 'w-800,q-85,f-auto');
+      u.searchParams.set('tr', 'w-1200,q-90,f-jpg,pr-false');
+      u.searchParams.delete('ik-attachment');
+      return u.toString();
+    }
+  } catch (_) {}
+  return url;
+}
+
+// URL Direct Download CDN: langsung memicu Download Manager bawaan browser (0 beban Vercel)
+function withImageKitDirectDownload(url, allowedHostnames = null) {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    if (isImageKitHost(u.hostname, allowedHostnames)) {
+      u.searchParams.set('tr', 'orig-true');
+      u.searchParams.set('ik-attachment', 'true');
+      return u.toString();
+    }
+  } catch (_) {}
+  return url;
+}
+
+// URL khusus Galeri iOS (Photos): paksa Baseline JPEG kualitas penuh (pr-false, q-96, f-jpg)
+// Mencegah bug blur iOS Photos akibat file WebP/PNG jumbo atau Progressive JPEG
+function withImageKitIosSafe(url, isImage, asAttachment = false, allowedHostnames = null) {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    if (isImageKitHost(u.hostname, allowedHostnames)) {
+      if (isImage) {
+        u.searchParams.set('tr', 'f-jpg,q-96,pr-false');
+      } else {
+        u.searchParams.set('tr', 'orig-true');
+      }
+      if (asAttachment) {
+        u.searchParams.set('ik-attachment', 'true');
+      } else {
+        u.searchParams.delete('ik-attachment');
+      }
       return u.toString();
     }
   } catch (_) {}
@@ -75,27 +116,23 @@ function resolveExtension(filename, rawUrl, fallback = 'jpg') {
   return ext || fallback;
 }
 
-function syncAliasExtension(aliasName, contentType) {
-  const ct = String(contentType || '').toLowerCase();
-  let detectedExt = '';
-
-  if (ct.includes('image/png')) detectedExt = 'png';
-  else if (ct.includes('image/webp')) detectedExt = 'webp';
-  else if (ct.includes('image/jpeg') || ct.includes('image/jpg')) detectedExt = 'jpg';
-  else if (ct.includes('image/gif')) detectedExt = 'gif';
-  else if (ct.includes('video/mp4')) detectedExt = 'mp4';
-  else if (ct.includes('video/webm')) detectedExt = 'webm';
-  else if (ct.includes('video/quicktime')) detectedExt = 'mov';
-
-  if (!detectedExt) return aliasName;
-
-  const currentExt = path.extname(aliasName).replace('.', '').toLowerCase();
-  if (currentExt === detectedExt || (currentExt === 'jpeg' && detectedExt === 'jpg')) {
-    return aliasName;
+function resolveMimeType(type, ext) {
+  const cleanExt = String(ext || '').toLowerCase();
+  if (type === 'video' || ['mp4', 'webm', 'mov'].includes(cleanExt)) {
+    if (cleanExt === 'webm') return 'video/webm';
+    if (cleanExt === 'mov') return 'video/quicktime';
+    return 'video/mp4';
   }
+  if (type === 'gif' || cleanExt === 'gif') return 'image/gif';
+  if (cleanExt === 'png') return 'image/png';
+  if (cleanExt === 'webp') return 'image/webp';
+  return 'image/jpeg';
+}
 
-  const base = currentExt ? aliasName.slice(0, -(currentExt.length + 1)) : aliasName;
-  return `${base}.${detectedExt}`;
+function replaceExt(filename, newExt) {
+  const currentExt = path.extname(filename || '');
+  const base = currentExt ? filename.slice(0, -currentExt.length) : filename;
+  return `${base}.${newExt}`;
 }
 
 async function resolveSessionMedia(req) {
@@ -207,6 +244,7 @@ async function resolveSessionMedia(req) {
 
 exports.renderDownloadPage = async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const session = await resolveSessionMedia(req);
     const totalPosts =
       session.urlsFrame.length + session.urlsLive.length + session.urlsGif.length + session.urlsRaw.length;
@@ -216,72 +254,101 @@ exports.renderDownloadPage = async (req, res) => {
 
     session.urlsFrame.forEach((item, idx) => {
       const ext = item.ext || 'jpg';
+      const aliasName = `Photobinc-Frame-${nowTs}-${idx + 1}.${ext}`;
       mediaItems.push({
         id: `frame_${idx}`,
         cat: 'frame',
         type: 'image',
         ext,
+        mimeType: resolveMimeType('image', ext),
+        iosMimeType: 'image/jpeg',
         filename: item.file,
         badge: idx === 0 ? 'FRAME UTAMA' : `FRAME #${idx + 1}`,
         thumbLabel: `Frame ${idx + 1}`,
         caption: 'Cakep banget! Ini dia hasil foto kolase frame kamu.',
         previewUrl: withImageKitPreview(item.url, true, session.allowedHostnames),
         url: item.url,
-        alias_name: `Photobinc-Frame-${nowTs}-${idx + 1}.${ext}`,
+        downloadUrl: withImageKitDirectDownload(item.url, session.allowedHostnames),
+        iosDownloadUrl: withImageKitIosSafe(item.url, true, true, session.allowedHostnames),
+        shareUrl: withImageKitIosSafe(item.url, true, false, session.allowedHostnames),
+        alias_name: aliasName,
+        ios_alias_name: replaceExt(aliasName, 'jpg'),
         accent: '#facc15',
       });
     });
 
     session.urlsLive.forEach((item, idx) => {
       const ext = item.ext || 'mp4';
+      const aliasName = `Photobinc-Live-${idx + 1}-${nowTs}.${ext}`;
+      const mime = resolveMimeType('video', ext);
       mediaItems.push({
         id: `live_${idx}`,
         cat: 'live',
         type: 'video',
         ext,
+        mimeType: mime,
+        iosMimeType: mime,
         filename: item.file,
         badge: session.urlsLive.length > 1 ? `LIVE PHOTO #${idx + 1}` : 'LIVE PHOTO',
         thumbLabel: `Live ${idx + 1}`,
         caption: 'Momen di balik layar sebelum jepretan! Ala-ala Apple Live Photo.',
         previewUrl: item.url,
         url: item.url,
-        alias_name: `Photobinc-Live-${idx + 1}-${nowTs}.${ext}`,
+        downloadUrl: withImageKitDirectDownload(item.url, session.allowedHostnames),
+        iosDownloadUrl: withImageKitDirectDownload(item.url, session.allowedHostnames),
+        shareUrl: item.url,
+        alias_name: aliasName,
+        ios_alias_name: aliasName,
         accent: '#c084fc',
       });
     });
 
     session.urlsGif.forEach((item, idx) => {
       const ext = item.ext || 'gif';
+      const aliasName = `Photobinc-GIF-${nowTs}-${idx + 1}.${ext}`;
       mediaItems.push({
         id: `gif_${idx}`,
         cat: 'gif',
         type: 'gif',
         ext,
+        mimeType: 'image/gif',
+        iosMimeType: 'image/gif',
         filename: item.file,
         badge: 'ANIMASI GIF',
         thumbLabel: `GIF ${idx + 1}`,
         caption: 'Gerak-gerak gemes! Klik "Video IG" biar tajam saat upload ke IG Story.',
         previewUrl: item.url,
         url: item.url,
-        alias_name: `Photobinc-GIF-${nowTs}-${idx + 1}.${ext}`,
+        downloadUrl: withImageKitDirectDownload(item.url, session.allowedHostnames),
+        iosDownloadUrl: withImageKitDirectDownload(item.url, session.allowedHostnames),
+        shareUrl: item.url,
+        alias_name: aliasName,
+        ios_alias_name: aliasName,
         accent: '#f472b6',
       });
     });
 
     session.urlsRaw.forEach((item, idx) => {
       const ext = item.ext || 'jpg';
+      const aliasName = `Photobinc-RAW-${idx + 1}-${nowTs}.${ext}`;
       mediaItems.push({
         id: `raw_${idx}`,
         cat: 'raw',
         type: 'image',
         ext,
+        mimeType: resolveMimeType('image', ext),
+        iosMimeType: 'image/jpeg',
         filename: item.file,
         badge: `MENTAHAN ${idx + 1}`,
         thumbLabel: `Pose ${idx + 1}`,
         caption: 'Foto Full HD asli tanpa bingkai buat diedit suka-suka.',
         previewUrl: withImageKitPreview(item.url, true, session.allowedHostnames),
         url: item.url,
-        alias_name: `Photobinc-RAW-${idx + 1}-${nowTs}.${ext}`,
+        downloadUrl: withImageKitDirectDownload(item.url, session.allowedHostnames),
+        iosDownloadUrl: withImageKitIosSafe(item.url, true, true, session.allowedHostnames),
+        shareUrl: withImageKitIosSafe(item.url, true, false, session.allowedHostnames),
+        alias_name: aliasName,
+        ios_alias_name: replaceExt(aliasName, 'jpg'),
         accent: '#38bdf8',
       });
     });
@@ -336,68 +403,25 @@ exports.renderLiveArPage = async (req, res) => {
   }
 };
 
-// FORCE DOWNLOAD FULL RESOLUSI (ANTI-PREVIEW, ANTI-CORS, SUPPORT PNG/JPG 4:4:4 & MULTI-ACCOUNT IMAGEKIT)
+// DIRECT INSTANT REDIRECT KE CDN IMAGEKIT (0 BUFFER VERCEL, 0 TIMEOUT, BROWSER YANG MENANGGUNG UNDUHAN)
 exports.proxyDownload = async (req, res) => {
   try {
     const rawUrl = String(req.query.url || '').trim();
-    const rawAlias = String(req.query.name || 'photobinc-media').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const isIosPhoto = req.query.ios === '1' && req.query.type === 'image';
 
     if (!rawUrl || !(await isAllowedMediaUrl(rawUrl))) {
       return res.status(400).send('URL media tidak valid.');
     }
 
     const { hostnames: allowedHostnames } = await getAllowedImageKitMeta();
-    const origUrl = withImageKitOriginal(rawUrl, allowedHostnames);
-    const attachmentUrlObj = new URL(origUrl);
-    if (isImageKitHost(attachmentUrlObj.hostname, allowedHostnames)) {
-      attachmentUrlObj.searchParams.set('ik-attachment', 'true');
-    }
-    const directAttachmentUrl = attachmentUrlObj.toString();
+    const targetUrl = isIosPhoto
+      ? withImageKitIosSafe(rawUrl, true, true, allowedHostnames)
+      : withImageKitDirectDownload(rawUrl, allowedHostnames);
 
-    let contentLength = 0;
-    const headController = new AbortController();
-    const headTimer = setTimeout(() => headController.abort(), 4000);
-    try {
-      const headRes = await fetch(origUrl, { method: 'HEAD', signal: headController.signal });
-      if (headRes.ok) {
-        contentLength = parseInt(headRes.headers.get('content-length') || '0', 10);
-      }
-    } catch (_) {
-    } finally {
-      clearTimeout(headTimer);
-    }
-
-    const MAX_VERCEL_BYTES = 3800000; // 3.8 MB aman di bawah limit 4.5 MB Vercel
-
-    // File > 3.8 MB (misal Frame Full-HD 4:4:4 / PNG Lossless / Live Video 15 detik):
-    // langsung redirect ke ImageKit orig-true + ik-attachment agar 100% utuh tanpa terpotong limit Vercel
-    if (contentLength > MAX_VERCEL_BYTES) {
-      res.setHeader('Cache-Control', 'no-store');
-      return res.redirect(302, directAttachmentUrl);
-    }
-
-    const upstream = await fetch(origUrl);
-    if (!upstream.ok) {
-      res.setHeader('Cache-Control', 'no-store');
-      return res.redirect(302, directAttachmentUrl);
-    }
-
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    if (buf.length > MAX_VERCEL_BYTES) {
-      res.setHeader('Cache-Control', 'no-store');
-      return res.redirect(302, directAttachmentUrl);
-    }
-
-    const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
-    const finalAliasName = syncAliasExtension(rawAlias, contentType);
-
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `attachment; filename="${finalAliasName}"`);
-    res.setHeader('Content-Length', buf.length);
-    res.setHeader('Cache-Control', 'no-store');
-    return res.send(buf);
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return res.redirect(302, targetUrl);
   } catch (err) {
-    return res.status(500).send('Gagal mengunduh file: ' + err.message);
+    return res.status(500).send('Gagal mengarahkan unduhan: ' + err.message);
   }
 };
 
@@ -417,7 +441,8 @@ exports.proxyArTarget = async (req, res) => {
     try {
       const u = new URL(rawUrl);
       if (isImageKitHost(u.hostname, allowedHostnames)) {
-        u.searchParams.set('tr', `w-${maxW},q-90,f-jpg`);
+        u.searchParams.set('tr', `w-${maxW},q-90,f-jpg,pr-false`);
+        u.searchParams.delete('ik-attachment');
         fetchUrl = u.toString();
       }
     } catch (_) {}
