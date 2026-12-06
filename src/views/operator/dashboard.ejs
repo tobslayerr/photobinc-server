@@ -676,7 +676,7 @@
       try { localStorage.setItem('pb_op_sound_enabled', '1'); } catch (_) {}
       renderSoundToggleUI();
       playBeepPattern('paper');
-      speakIndonesian('Tes alarm operator aktif. Silakan masukkan kertas empat R strip.');
+      speakIndonesian('Tes alarm operator aktif. Siapkan kertas newspaper A empat sebanyak dua lembar, masukkan ke printer.');
     }
 
     renderSoundToggleUI();
@@ -1031,8 +1031,9 @@
 
       const mode = meta.auto_print_mode || 'both';
       const st = job.auto_print_state;
+      const qtySpoken = Math.max(1, parseInt(job.print_qty || 1, 10));
       const paperText = job.is_strip ? 'KERTAS 4R STRIP (GLOSSY)' : 'KERTAS A4 NEWSPAPER';
-      const paperSpoken = job.is_strip ? 'kertas empat R strip glossy' : 'kertas A empat newspaper';
+      const paperSpoken = job.is_strip ? 'kertas empat R strip glossy' : 'kertas newspaper A empat';
       const qtyInfo = `Order #${job.order_id} • ${job.qty_label} (${job.printed_count}/${job.print_qty} selesai)`;
 
       let cls = 'alert-queued';
@@ -1046,10 +1047,10 @@
       if (st === 'waiting_paper') {
         cls = 'alert-paper';
         icon = '<i class="ri-error-warning-fill"></i>';
-        title = `MASUKKAN ${paperText}!`;
-        sub = `${qtyInfo} — Epson L1100 mendeteksi kertas kosong. Selipkan kertas ${paperText}, lalu tekan tombol fisik Resume/Kertas di bodi printer (QR tablet otomatis muncul saat printer mulai menarik kertas).`;
+        title = `MASUKKAN ${paperText} (${qtySpoken} LEMBAR)!`;
+        sub = `${qtyInfo} — Epson L1100 mendeteksi kertas kosong. Selipkan ${paperText} (${qtySpoken} lembar), lalu tekan tombol fisik Resume/Kertas di bodi printer (QR tablet otomatis muncul saat printer mulai menarik kertas).`;
         voiceKey = `paper:${job.order_id}:${job.auto_print_current_copy}`;
-        voiceMsg = `Perhatian operator, masukkan ${paperSpoken}, lalu tekan tombol kertas di printer.`;
+        voiceMsg = `Perhatian operator, masukkan ${paperSpoken} sebanyak ${qtySpoken} lembar ke printer, lalu tekan tombol kertas.`;
         beepType = 'paper';
       } else if (st === 'error') {
         cls = 'alert-error';
@@ -1069,15 +1070,15 @@
       } else if (mode === 'both' && (st === 'queued' || st === 'claimed')) {
         cls = 'alert-paper';
         icon = '<i class="ri-file-paper-2-fill"></i>';
-        title = `SIAPKAN / MASUKKAN ${paperText}!`;
-        sub = `${qtyInfo} — Mode Keduanya aktif. Pastikan kertas di tray adalah ${paperText}. Tidak perlu klik Print manual.`;
+        title = `SIAPKAN / MASUKKAN ${paperText} (${qtySpoken} LEMBAR)!`;
+        sub = `${qtyInfo} — Mode Keduanya aktif. Pastikan kertas di tray adalah ${paperText} sebanyak ${qtySpoken} lembar. Tidak perlu klik Print manual.`;
         voiceKey = `both:${job.order_id}`;
-        voiceMsg = `Pesanan masuk. Siapkan ${paperSpoken}.`;
+        voiceMsg = `Pesanan cetak masuk. Siapkan ${paperSpoken} sebanyak ${qtySpoken} lembar, masukkan ke printer.`;
         beepType = 'paper';
       } else {
         cls = 'alert-queued';
         icon = '<i class="ri-loader-4-line spin-anim"></i>';
-        title = `CETAKAN OTOMATIS SEDANG BERJALAN (${paperText})`;
+        title = `CETAKAN OTOMATIS SEDANG BERJALAN (${paperText} • ${qtySpoken} LEMBAR)`;
         sub = `${qtyInfo} — Skrip Python sedang mengirim foto ke Epson L1100...`;
         voiceKey = `run:${job.order_id}`;
         voiceMsg = '';
@@ -1210,6 +1211,9 @@
           document.getElementById('op-pay-counter').innerHTML = `<span class="status-red">${list.length}</span> Menunggu`;
           container.innerHTML = list.map(item => {
             const qty = Math.max(1, parseInt(item.print_qty || 1, 10));
+            const isStrip = item.is_strip !== undefined
+              ? Boolean(item.is_strip)
+              : !String(item.package_name || '').toLowerCase().includes('news');
             const isMulti = qty > 1;
             const qtyLabel = item.qty_label || (qty + ' Lembar');
             const amount = parseInt(item.amount || 0, 10);
@@ -1241,8 +1245,8 @@
                   <div class="op-price">Rp ${amount.toLocaleString('id-ID')}</div>
                   ${voucherHtml}
                   <div class="btn-group">
-                    <button class="op-btn btn-green" onclick="admitPayment('${escHtml(item.order_id)}', 'qris')"><i class="ri-qr-code-line"></i> QRIS</button>
-                    <button class="op-btn btn-yellow" onclick="admitPayment('${escHtml(item.order_id)}', 'cash')"><i class="ri-money-dollar-circle-line"></i> CASH</button>
+                    <button class="op-btn btn-green" onclick="admitPayment('${escHtml(item.order_id)}', 'qris', ${isStrip ? 'true' : 'false'}, ${qty})"><i class="ri-qr-code-line"></i> QRIS</button>
+                    <button class="op-btn btn-yellow" onclick="admitPayment('${escHtml(item.order_id)}', 'cash', ${isStrip ? 'true' : 'false'}, ${qty})"><i class="ri-money-dollar-circle-line"></i> CASH</button>
                     <button class="op-btn btn-red" onclick="rejectPayment('${escHtml(item.order_id)}')"><i class="ri-close-line"></i> TOLAK</button>
                   </div>
                 </div>
@@ -1256,14 +1260,23 @@
       } catch (e) { console.error(e); }
     }
 
-    async function admitPayment(orderId, method) {
+    async function admitPayment(orderId, method, isStrip = true, printQty = 1) {
       const label = method === 'cash' ? 'UANG TUNAI (CASH)' : 'TRANSFER QRIS';
       if (!confirm('Yakin menerima pembayaran via ' + label + ' untuk ID ' + orderId + '?')) return;
-      await fetch('/operator/api/admit-payment', {
+
+      const res = await fetch('/operator/api/admit-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ order_id: orderId, payment_method: method })
       });
+
+      if (res.ok) {
+        const qtyNum = Math.max(1, parseInt(printQty || 1, 10));
+        const paperSpoken = isStrip ? 'kertas empat R strip' : 'kertas newspaper A empat';
+        playBeepPattern('paper');
+        speakIndonesian(`Pembayaran diterima. Siapkan ${paperSpoken} sebanyak ${qtyNum} lembar, masukkan ke printer.`);
+      }
+
       lastPaymentSig = null;
       fetchPayments();
     }
