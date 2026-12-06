@@ -18,4 +18,8 @@ router.post('/media/register', ctrl.registerUploadedMedia);
 router.post('/media/upload', upload.single('file'), ctrl.uploadMediaFallback);
 router.post('/session/finalize', ctrl.finalizeSession);
 
+// Gerbang tunggu auto-print sebelum menampilkan QR di aplikasi tablet
+router.get('/session/print-status', ctrl.getPrintStatus);
+router.post('/session/release-qr-timeout', ctrl.releaseQrOnTimeout);
+
 module.exports = router;

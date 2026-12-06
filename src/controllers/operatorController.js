@@ -1,9 +1,11 @@
+const crypto = require('crypto');
 const dayjs = require('dayjs');
 const utc = require('dayjs/plugin/utc');
 const timezone = require('dayjs/plugin/timezone');
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
+const Setting = require('../models/Setting');
 const Transaction = require('../models/Transaction');
 const MediaAsset = require('../models/MediaAsset');
 const Frame = require('../models/Frame');
@@ -11,6 +13,8 @@ const { deleteFileIds } = require('../services/mediaService');
 
 const MIN_PRINT_QTY = 1;
 const MAX_PRINT_QTY = 10;
+const BRIDGE_ONLINE_WINDOW_MS = 18 * 1000;
+const STALE_CLAIM_MS = 90 * 1000;
 
 function withOrigParam(url) {
   if (!url) return '';
@@ -28,6 +32,23 @@ function clampPrintQty(val, fallback = 1) {
   const n = Math.floor(Number(val));
   if (!Number.isFinite(n) || n < MIN_PRINT_QTY) return fallback;
   return Math.min(MAX_PRINT_QTY, n);
+}
+
+function clampNumber(val, min, max, fallback = 0) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function parseBool(val, fallback = false) {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return val !== 0;
+  if (typeof val === 'string') {
+    const s = val.trim().toLowerCase();
+    if (['true', '1', 'yes', 'on'].includes(s)) return true;
+    if (['false', '0', 'no', 'off'].includes(s)) return false;
+  }
+  return fallback;
 }
 
 function detectIsStrip(packageName, frameInfo = '') {
@@ -53,8 +74,154 @@ function normalizePrintedSteps(rawSteps, qty, fallbackPrintedCount = 0) {
   return Array.from({ length: safeQty }, (_, idx) => idx < doneCount);
 }
 
-exports.renderDashboard = (req, res) => {
-  return res.render('operator/dashboard', { user: req.user });
+function normalizeLayout(raw, defaultBorderless = true) {
+  const fitRaw = String(raw?.fit_mode || 'cover').trim().toLowerCase();
+  const fitMode = ['cover', 'contain', 'stretch'].includes(fitRaw) ? fitRaw : 'cover';
+
+  const gapMm = clampNumber(raw?.gap_mm, 0, 40, 0);
+  const topMm =
+    raw?.margin_top_mm !== undefined && raw?.margin_top_mm !== ''
+      ? clampNumber(raw.margin_top_mm, 0, 50, gapMm)
+      : gapMm;
+  const rightMm =
+    raw?.margin_right_mm !== undefined && raw?.margin_right_mm !== ''
+      ? clampNumber(raw.margin_right_mm, 0, 50, gapMm)
+      : gapMm;
+  const bottomMm =
+    raw?.margin_bottom_mm !== undefined && raw?.margin_bottom_mm !== ''
+      ? clampNumber(raw.margin_bottom_mm, 0, 50, gapMm)
+      : gapMm;
+  const leftMm =
+    raw?.margin_left_mm !== undefined && raw?.margin_left_mm !== ''
+      ? clampNumber(raw.margin_left_mm, 0, 50, gapMm)
+      : gapMm;
+
+  return {
+    borderless: parseBool(raw?.borderless, defaultBorderless),
+    fit_mode: fitMode,
+    gap_mm: gapMm,
+    margin_top_mm: topMm,
+    margin_right_mm: rightMm,
+    margin_bottom_mm: bottomMm,
+    margin_left_mm: leftMm,
+    scale_percent: clampNumber(raw?.scale_percent, 50, 130, 100),
+    offset_x_mm: clampNumber(raw?.offset_x_mm, -30, 30, 0),
+    offset_y_mm: clampNumber(raw?.offset_y_mm, -30, 30, 0),
+    updated_at: raw?.updated_at || new Date(),
+  };
+}
+
+function resolvePrintableUrl(item) {
+  let rawPrintUrl = item?.print_url || '';
+  if (!rawPrintUrl && Array.isArray(item?.media_assets)) {
+    const found =
+      item.media_assets.find((a) => a.type === 'print' && a.url) ||
+      item.media_assets.find((a) => a.type === 'photo' && a.url) ||
+      item.media_assets[0];
+    if (found) rawPrintUrl = found.url;
+  }
+  return rawPrintUrl ? withOrigParam(rawPrintUrl) : '';
+}
+
+function serializePrintSettings(setting, includeToken = true) {
+  const lastSeenMs = setting.print_bridge_last_seen_at
+    ? new Date(setting.print_bridge_last_seen_at).getTime()
+    : 0;
+  const ageMs = lastSeenMs > 0 ? Math.max(0, Date.now() - lastSeenMs) : null;
+  const bridgeOnline = ageMs !== null && ageMs <= BRIDGE_ONLINE_WINDOW_MS;
+
+  const payload = {
+    auto_print_enabled: Boolean(setting.auto_print_enabled),
+    auto_print_mode: ['strip', 'news', 'both'].includes(setting.auto_print_mode)
+      ? setting.auto_print_mode
+      : 'both',
+    auto_print_wait_qr: Boolean(setting.auto_print_wait_qr),
+    auto_print_qr_timeout_sec: clampNumber(setting.auto_print_qr_timeout_sec, 10, 180, 45),
+    print_printer_strip: setting.print_printer_strip || 'PHOTOSTRIP',
+    print_printer_news: setting.print_printer_news || 'NEWSPAPER',
+    print_layout_strip: normalizeLayout(setting.print_layout_strip, true),
+    print_layout_news: normalizeLayout(setting.print_layout_news, false),
+    bridge: {
+      online: bridgeOnline,
+      status: bridgeOnline ? (setting.print_bridge_status || 'online') : 'offline',
+      message: bridgeOnline
+        ? (setting.print_bridge_message || 'Terhubung ke Printer')
+        : 'Skrip Python Print Bridge belum terhubung',
+      host: setting.print_bridge_host || '',
+      last_seen_at: setting.print_bridge_last_seen_at || null,
+      last_seen_sec: ageMs !== null ? Math.floor(ageMs / 1000) : null,
+    },
+  };
+
+  if (includeToken) {
+    payload.print_bridge_token = setting.print_bridge_token || '';
+  }
+
+  return payload;
+}
+
+// Helper penghapusan aman file print-only (3 lapis pengaman seperti logika asli)
+async function cleanupPrintOnlyFileIfSafe(trx) {
+  let deletedFromImageKit = false;
+  let fileIdToDelete = trx.print_file_id || '';
+
+  if (!fileIdToDelete && trx.print_url) {
+    const cleanPrintUrl = trx.print_url.split('?')[0];
+    const asset = await MediaAsset.findOne({
+      $or: [{ url: cleanPrintUrl }, { order_id: trx.order_id, type: 'print' }],
+    }).lean();
+    if (asset && asset.fileId) {
+      fileIdToDelete = asset.fileId;
+    }
+  }
+
+  if (fileIdToDelete) {
+    const clientGalleryFileIds = new Set(
+      (trx.media_assets || []).map((a) => a.fileId).filter(Boolean)
+    );
+
+    const stillUsedByAnotherOrder = await Transaction.exists({
+      _id: { $ne: trx._id },
+      print_status: 0,
+      $or: [
+        { print_file_id: fileIdToDelete },
+        { 'media_assets.fileId': fileIdToDelete },
+      ],
+    });
+
+    const createdMs = trx.createdAt ? new Date(trx.createdAt).getTime() : 0;
+    const isVeryRecent = createdMs > 0 && Date.now() - createdMs < 15 * 60 * 1000;
+
+    if (!clientGalleryFileIds.has(fileIdToDelete) && !stillUsedByAnotherOrder && !isVeryRecent) {
+      await deleteFileIds([fileIdToDelete]);
+      await MediaAsset.updateOne(
+        { fileId: fileIdToDelete },
+        { $set: { deleted_from_storage: true } }
+      );
+      deletedFromImageKit = true;
+    }
+  }
+
+  return deletedFromImageKit;
+}
+
+// =========================================================================
+// DASHBOARD & ANTREAN PEMBAYARAN OPERATOR
+// =========================================================================
+
+exports.renderDashboard = async (req, res) => {
+  try {
+    const setting = await Setting.getGlobal();
+    return res.render('operator/dashboard', {
+      user: req.user,
+      printSettings: serializePrintSettings(setting, true),
+    });
+  } catch (err) {
+    return res.render('operator/dashboard', {
+      user: req.user,
+      printSettings: null,
+    });
+  }
 };
 
 exports.getPaymentQueue = async (req, res) => {
@@ -130,10 +297,14 @@ exports.rejectPayment = async (req, res) => {
   }
 };
 
+// =========================================================================
+// ANTREAN CETAK OPERATOR (MANUAL + AUTO-PRINT LIVE STATUS)
+// =========================================================================
+
 exports.getPrintQueue = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    const [rows, allFrames] = await Promise.all([
+    const [rows, allFrames, setting] = await Promise.all([
       Transaction.find({
         status: 'lunas',
         print_status: 0,
@@ -143,28 +314,24 @@ exports.getPrintQueue = async (req, res) => {
         ],
       })
         .select(
-          'order_id parent_order_id is_addon package_name frame_info print_url print_qty printed_count printed_steps media_assets created_at_wib'
+          'order_id parent_order_id is_addon package_name frame_info print_url print_qty printed_count printed_steps media_assets created_at_wib auto_print_state auto_print_paper_type auto_print_current_copy auto_print_copies_remaining auto_print_printer_status auto_print_error qr_released qr_released_by'
         )
         .sort({ createdAt: 1 })
         .lean(),
       Frame.find({}).select('type original_id order').lean(),
+      Setting.getGlobal(),
     ]);
 
     const frameOrderMap = new Map(allFrames.map((f) => [`${f.type}_${f.original_id}`, f.order]));
+    const printSettings = serializePrintSettings(setting, false);
 
     const formatted = rows
       .map((item) => {
-        let rawPrintUrl = item.print_url || '';
-        if (!rawPrintUrl && Array.isArray(item.media_assets)) {
-          const found =
-            item.media_assets.find((a) => a.type === 'print' && a.url) ||
-            item.media_assets.find((a) => a.type === 'photo' && a.url) ||
-            item.media_assets[0];
-          if (found) rawPrintUrl = found.url;
-        }
-        if (!rawPrintUrl) return null;
+        const origUrl = resolvePrintableUrl(item);
+        if (!origUrl) return null;
 
         const isStrip = detectIsStrip(item.package_name, item.frame_info);
+        const paperType = item.auto_print_paper_type || (isStrip ? 'strip' : 'news');
         const isAddon = Boolean(item.is_addon || item.parent_order_id);
         const printQty = clampPrintQty(item.print_qty, 1);
         const printedSteps = normalizePrintedSteps(item.printed_steps, printQty, item.printed_count);
@@ -188,12 +355,19 @@ exports.getPrintQueue = async (req, res) => {
           }
         }
 
-        const origUrl = withOrigParam(rawPrintUrl);
+        const autoState = item.auto_print_state || 'none';
+        const needsPaperPrompt =
+          printSettings.auto_print_mode === 'both'
+            ? ['queued', 'claimed', 'waiting_paper'].includes(autoState)
+            : autoState === 'waiting_paper';
+
         return {
           order_id: item.order_id,
           parent_order_id: item.parent_order_id || null,
           is_addon: isAddon,
           is_strip: isStrip,
+          paper_type: paperType,
+          paper_label: isStrip ? 'KERTAS 4R STRIP (GLOSSY)' : 'KERTAS A4 NEWSPAPER (PLAIN)',
           package_name: item.package_name,
           frame_info: frameLabel,
           print_qty: printQty,
@@ -205,18 +379,43 @@ exports.getPrintQueue = async (req, res) => {
           print_url: origUrl,
           thumb_url: `/api/ar-target?url=${encodeURIComponent(origUrl)}&w=600`,
           created_at: item.created_at_wib,
+
+          // Status Auto-Print & QR
+          auto_print_state: autoState,
+          auto_print_current_copy: Number(item.auto_print_current_copy || 0),
+          auto_print_copies_remaining: Number(item.auto_print_copies_remaining || Math.max(0, printQty - printedCount)),
+          auto_print_printer_status: item.auto_print_printer_status || '',
+          auto_print_error: item.auto_print_error || '',
+          needs_paper_prompt: needsPaperPrompt,
+          qr_released: Boolean(item.qr_released),
+          qr_released_by: item.qr_released_by || '',
         };
       })
       .filter(Boolean);
 
-    return res.json({ success: true, data: formatted });
+    // Cari job prioritas tertinggi untuk banner alarm di atas dashboard operator
+    const activeJob =
+      formatted.find((j) => j.auto_print_state === 'waiting_paper') ||
+      formatted.find((j) => j.auto_print_state === 'error') ||
+      formatted.find((j) => j.auto_print_state === 'printing') ||
+      formatted.find((j) => j.auto_print_state === 'claimed') ||
+      formatted.find((j) => j.auto_print_state === 'queued') ||
+      null;
+
+    return res.json({
+      success: true,
+      data: formatted,
+      meta: {
+        ...printSettings,
+        active_job: activeJob,
+      },
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
 
 // Tandai selesai per cetakan (step_index 0-based / step_number 1-based) atau selesaikan semua sekaligus
-// Jika seluruh qty sudah selesai dicetak -> print_status = 1 + hapus file cetak khusus (non-galeri) dari ImageKit
 exports.markPrinted = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -228,8 +427,10 @@ exports.markPrinted = async (req, res) => {
     const printQty = clampPrintQty(trx.print_qty, 1);
     const steps = normalizePrintedSteps(trx.printed_steps, printQty, trx.printed_count);
 
-    const hasStepIndex = req.body.step_index !== undefined && req.body.step_index !== null && req.body.step_index !== '';
-    const hasStepNumber = req.body.step_number !== undefined && req.body.step_number !== null && req.body.step_number !== '';
+    const hasStepIndex =
+      req.body.step_index !== undefined && req.body.step_index !== null && req.body.step_index !== '';
+    const hasStepNumber =
+      req.body.step_number !== undefined && req.body.step_number !== null && req.body.step_number !== '';
 
     if (hasStepIndex || hasStepNumber) {
       const idx = hasStepIndex
@@ -243,14 +444,12 @@ exports.markPrinted = async (req, res) => {
         });
       }
 
-      // Jika client mengirim completed (true/false), pakai nilai tersebut; jika tidak, toggle status cetakan ke-(idx+1)
       if (typeof req.body.completed === 'boolean') {
         steps[idx] = req.body.completed;
       } else {
         steps[idx] = !steps[idx];
       }
     } else {
-      // Tidak mengirim step_index -> tandai seluruh lembar cetak selesai sekaligus
       for (let i = 0; i < printQty; i++) {
         steps[i] = true;
       }
@@ -262,58 +461,26 @@ exports.markPrinted = async (req, res) => {
     trx.print_qty = printQty;
     trx.printed_steps = steps;
     trx.printed_count = printedCount;
+    trx.auto_print_copies_remaining = Math.max(0, printQty - printedCount);
     trx.markModified('printed_steps');
+
+    // Jika operator sudah mulai menandai cetak manual, pastikan QR pelanggan juga ikut terbuka
+    if (printedCount > 0 && !trx.qr_released) {
+      trx.qr_released = true;
+      trx.qr_released_by = 'operator_bypass';
+      trx.qr_released_at = new Date();
+    }
 
     let deletedFromImageKit = false;
 
     if (allCompleted) {
-      let fileIdToDelete = trx.print_file_id || '';
-
-      // Fallback: jika print_file_id kosong tapi print_url ada, cari di koleksi MediaAsset
-      if (!fileIdToDelete && trx.print_url) {
-        const cleanPrintUrl = trx.print_url.split('?')[0];
-        const asset = await MediaAsset.findOne({
-          $or: [{ url: cleanPrintUrl }, { order_id: orderId, type: 'print' }],
-        }).lean();
-        if (asset && asset.fileId) {
-          fileIdToDelete = asset.fileId;
-        }
-      }
-
-      if (fileIdToDelete) {
-        // Pengaman 1: jangan hapus jika file dipakai bersama di galeri download/QR client (seperti paket Strip 1 file)
-        const clientGalleryFileIds = new Set(
-          (trx.media_assets || []).map((a) => a.fileId).filter(Boolean)
-        );
-
-        // Pengaman 2: jangan hapus jika file masih dipakai oleh transaksi lain yang belum selesai dicetak (mis. add-on cetak ulang)
-        const stillUsedByAnotherOrder = await Transaction.exists({
-          _id: { $ne: trx._id },
-          print_status: 0,
-          $or: [
-            { print_file_id: fileIdToDelete },
-            { 'media_assets.fileId': fileIdToDelete },
-          ],
-        });
-
-        // Pengaman 3: jangan hapus jika ini order baru (< 15 menit) pada paket Newspaper agar Add-on cetak ulang langsung tetap punya file putihnya
-        // File print-only yang tidak terhapus tetap akan dibersihkan oleh cron cleanup-old-media harian
-        const createdMs = trx.createdAt ? new Date(trx.createdAt).getTime() : 0;
-        const isVeryRecent = createdMs > 0 && Date.now() - createdMs < 15 * 60 * 1000;
-
-        if (!clientGalleryFileIds.has(fileIdToDelete) && !stillUsedByAnotherOrder && !isVeryRecent) {
-          await deleteFileIds([fileIdToDelete]);
-          await MediaAsset.updateOne(
-            { fileId: fileIdToDelete },
-            { $set: { deleted_from_storage: true } }
-          );
-          deletedFromImageKit = true;
-        }
-      }
-
+      deletedFromImageKit = await cleanupPrintOnlyFileIfSafe(trx);
       trx.print_status = 1;
       trx.print_url = '';
       trx.print_file_id = '';
+      trx.auto_print_state = 'completed';
+      trx.auto_print_completed_at = new Date();
+      trx.auto_print_error = '';
     } else {
       trx.print_status = 0;
     }
@@ -328,6 +495,529 @@ exports.markPrinted = async (req, res) => {
       remaining_count: Math.max(0, printQty - printedCount),
       printed_steps: steps,
       deletedFromImageKit,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// =========================================================================
+// PENGATURAN 3 MODE PRINTER & MARGIN/GAP BORDERLESS (OPERATOR WEB)
+// =========================================================================
+
+exports.getPrintSettings = async (req, res) => {
+  try {
+    const setting = await Setting.getGlobal();
+    return res.json({
+      success: true,
+      data: serializePrintSettings(setting, true),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.updatePrintSettings = async (req, res) => {
+  try {
+    const setting = await Setting.getGlobal();
+    const body = req.body || {};
+
+    if (body.auto_print_enabled !== undefined) {
+      setting.auto_print_enabled = parseBool(body.auto_print_enabled, true);
+    }
+
+    if (body.auto_print_mode !== undefined) {
+      const mode = String(body.auto_print_mode).trim().toLowerCase();
+      if (!['strip', 'news', 'both'].includes(mode)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Mode printer harus salah satu dari: strip, news, atau both.',
+        });
+      }
+      setting.auto_print_mode = mode;
+    }
+
+    if (body.auto_print_wait_qr !== undefined) {
+      setting.auto_print_wait_qr = parseBool(body.auto_print_wait_qr, true);
+    }
+
+    if (body.auto_print_qr_timeout_sec !== undefined) {
+      setting.auto_print_qr_timeout_sec = clampNumber(body.auto_print_qr_timeout_sec, 10, 180, 45);
+    }
+
+    if (body.print_printer_strip !== undefined) {
+      const name = String(body.print_printer_strip || '').trim();
+      if (name) setting.print_printer_strip = name;
+    }
+
+    if (body.print_printer_news !== undefined) {
+      const name = String(body.print_printer_news || '').trim();
+      if (name) setting.print_printer_news = name;
+    }
+
+    if (body.print_layout_strip && typeof body.print_layout_strip === 'object') {
+      const current = setting.print_layout_strip ? setting.print_layout_strip.toObject() : {};
+      setting.print_layout_strip = normalizeLayout(
+        { ...current, ...body.print_layout_strip, updated_at: new Date() },
+        true
+      );
+      setting.markModified('print_layout_strip');
+    }
+
+    if (body.print_layout_news && typeof body.print_layout_news === 'object') {
+      const current = setting.print_layout_news ? setting.print_layout_news.toObject() : {};
+      setting.print_layout_news = normalizeLayout(
+        { ...current, ...body.print_layout_news, updated_at: new Date() },
+        false
+      );
+      setting.markModified('print_layout_news');
+    }
+
+    await setting.save();
+
+    return res.json({
+      success: true,
+      message: 'Pengaturan cetak & margin borderless tersimpan dan otomatis tersinkron ke Python Bridge.',
+      data: serializePrintSettings(setting, true),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.regenerateBridgeToken = async (req, res) => {
+  try {
+    const setting = await Setting.getGlobal();
+    setting.print_bridge_token = crypto.randomBytes(16).toString('hex');
+    await setting.save();
+    return res.json({
+      success: true,
+      data: { print_bridge_token: setting.print_bridge_token },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// =========================================================================
+// KONTROL MANUAL OPERATOR ATAS JOB AUTO-PRINT (REQUEUE / BYPASS QR / SKIP)
+// =========================================================================
+
+exports.requeuePrintJob = async (req, res) => {
+  try {
+    const orderId = String(req.body.order_id || '').trim();
+    if (!orderId) return res.status(400).json({ success: false, message: 'order_id kosong' });
+
+    const trx = await Transaction.findOne({ order_id: orderId });
+    if (!trx) return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+
+    const printableUrl = resolvePrintableUrl(trx);
+    if (!printableUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'File foto cetak tidak tersedia untuk transaksi ini.',
+      });
+    }
+
+    const printQty = clampPrintQty(trx.print_qty, 1);
+    const steps = normalizePrintedSteps(trx.printed_steps, printQty, trx.printed_count);
+    const remaining = Math.max(1, steps.filter((s) => !s).length);
+    const isStrip = detectIsStrip(trx.package_name, trx.frame_info);
+
+    trx.print_status = 0;
+    trx.auto_print_state = 'queued';
+    trx.auto_print_paper_type = isStrip ? 'strip' : 'news';
+    trx.auto_print_copies_remaining = remaining;
+    trx.auto_print_claimed_by = '';
+    trx.auto_print_claimed_at = null;
+    trx.auto_print_error = '';
+    trx.auto_print_printer_status = 'QUEUED_BY_OPERATOR';
+    await trx.save();
+
+    return res.json({
+      success: true,
+      message: `Job ${orderId} dimasukkan ulang ke antrean Python Bridge (${remaining} lembar).`,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.bypassQrRelease = async (req, res) => {
+  try {
+    const orderId = String(req.body.order_id || '').trim();
+    if (!orderId) return res.status(400).json({ success: false, message: 'order_id kosong' });
+
+    const trx = await Transaction.findOneAndUpdate(
+      { order_id: orderId },
+      {
+        $set: {
+          qr_released: true,
+          qr_released_by: 'operator_bypass',
+          qr_released_at: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!trx) return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+
+    return res.json({
+      success: true,
+      message: `QR Code untuk ${orderId} langsung ditampilkan di tablet pelanggan.`,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.skipPrintJob = async (req, res) => {
+  try {
+    const orderId = String(req.body.order_id || '').trim();
+    if (!orderId) return res.status(400).json({ success: false, message: 'order_id kosong' });
+
+    const trx = await Transaction.findOne({ order_id: orderId });
+    if (!trx) return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+
+    trx.auto_print_state = 'skipped';
+    trx.auto_print_printer_status = 'SKIPPED_BY_OPERATOR';
+    trx.auto_print_error = '';
+    if (!trx.qr_released) {
+      trx.qr_released = true;
+      trx.qr_released_by = 'operator_bypass';
+      trx.qr_released_at = new Date();
+    }
+    await trx.save();
+
+    return res.json({
+      success: true,
+      message: `Auto-print untuk ${orderId} dilewati (QR tetap terbuka, operator bisa cetak manual bila perlu).`,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// =========================================================================
+// API KHUSUS SKRIP PYTHON PRINT BRIDGE LOKAL (/operator/api/bridge/*)
+// =========================================================================
+
+// 1. GET /operator/api/bridge/config -> Python mengambil 3 mode & setting margin/gap borderless terbaru
+exports.bridgeGetConfig = async (req, res) => {
+  try {
+    const setting = req.bridgeSetting || (await Setting.getGlobal());
+    return res.json({
+      success: true,
+      data: serializePrintSettings(setting, false),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 2. POST /operator/api/bridge/heartbeat -> Python lapor status hidup & kondisi Epson L1100
+exports.bridgeHeartbeat = async (req, res) => {
+  try {
+    const setting = req.bridgeSetting || (await Setting.getGlobal());
+    const status = String(req.body.status || 'online').trim().toLowerCase();
+    const message = String(req.body.message || '').trim().slice(0, 200);
+    const host = String(req.body.host || '').trim().slice(0, 80);
+
+    setting.print_bridge_last_seen_at = new Date();
+    setting.print_bridge_status = status || 'online';
+    setting.print_bridge_message = message;
+    if (host) setting.print_bridge_host = host;
+    await setting.save();
+
+    return res.json({
+      success: true,
+      data: serializePrintSettings(setting, false),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 3. POST /operator/api/bridge/claim-next -> Klaim atomik 1 job antrean FIFO sesuai mode aktif
+exports.bridgeClaimNext = async (req, res) => {
+  try {
+    const setting = req.bridgeSetting || (await Setting.getGlobal());
+    const bridgeId = String(req.body.bridge_id || req.body.host || 'python-epson-l1100').trim().slice(0, 80);
+    const now = new Date();
+
+    // Update heartbeat otomatis setiap kali polling agar status selalu live
+    setting.print_bridge_last_seen_at = now;
+    if (!['printing', 'paper_out'].includes(setting.print_bridge_status)) {
+      setting.print_bridge_status = 'online';
+    }
+    if (bridgeId) setting.print_bridge_host = bridgeId;
+    await setting.save();
+
+    const configPayload = serializePrintSettings(setting, false);
+
+    if (!setting.auto_print_enabled) {
+      return res.json({
+        success: true,
+        job: null,
+        config: configPayload,
+        reason: 'auto_print_disabled',
+      });
+    }
+
+    // Pemulihan otomatis: jika ada job macet di status 'claimed' > 90 detik, kembalikan ke 'queued'
+    const staleCutoff = new Date(Date.now() - STALE_CLAIM_MS);
+    await Transaction.updateMany(
+      {
+        status: 'lunas',
+        print_status: 0,
+        auto_print_state: 'claimed',
+        auto_print_claimed_at: { $lt: staleCutoff },
+        auto_print_attempts: { $lt: 5 },
+      },
+      {
+        $set: {
+          auto_print_state: 'queued',
+          auto_print_claimed_by: '',
+          auto_print_printer_status: 'REQUEUED_AFTER_TIMEOUT',
+        },
+      }
+    );
+
+    // Filter tipe kertas sesuai 3 mode operasi: strip | news | both
+    const query = {
+      status: 'lunas',
+      print_status: 0,
+      auto_print_state: 'queued',
+    };
+
+    if (setting.auto_print_mode === 'strip') {
+      query.auto_print_paper_type = 'strip';
+    } else if (setting.auto_print_mode === 'news') {
+      query.auto_print_paper_type = 'news';
+    }
+
+    const claimed = await Transaction.findOneAndUpdate(
+      query,
+      {
+        $set: {
+          auto_print_state: 'claimed',
+          auto_print_claimed_by: bridgeId,
+          auto_print_claimed_at: now,
+          auto_print_printer_status: 'CLAIMED_BY_BRIDGE',
+          auto_print_error: '',
+        },
+        $inc: { auto_print_attempts: 1 },
+      },
+      {
+        sort: { createdAt: 1 },
+        new: true,
+      }
+    );
+
+    if (!claimed) {
+      return res.json({
+        success: true,
+        job: null,
+        config: configPayload,
+      });
+    }
+
+    const printUrl = resolvePrintableUrl(claimed);
+    if (!printUrl) {
+      claimed.auto_print_state = 'error';
+      claimed.auto_print_error = 'URL file cetak kosong di database.';
+      await claimed.save();
+      return res.json({
+        success: true,
+        job: null,
+        config: configPayload,
+      });
+    }
+
+    const isStrip =
+      claimed.auto_print_paper_type === 'news'
+        ? false
+        : claimed.auto_print_paper_type === 'strip'
+          ? true
+          : detectIsStrip(claimed.package_name, claimed.frame_info);
+
+    const paperType = isStrip ? 'strip' : 'news';
+    const printQty = clampPrintQty(claimed.print_qty, 1);
+    const steps = normalizePrintedSteps(claimed.printed_steps, printQty, claimed.printed_count);
+    const remainingCopies = Math.max(1, steps.filter((s) => !s).length);
+
+    return res.json({
+      success: true,
+      config: configPayload,
+      job: {
+        order_id: claimed.order_id,
+        package_name: claimed.package_name,
+        frame_info: claimed.frame_info || '',
+        paper_type: paperType,
+        printer_name: isStrip ? configPayload.print_printer_strip : configPayload.print_printer_news,
+        layout: isStrip ? configPayload.print_layout_strip : configPayload.print_layout_news,
+        print_url: printUrl,
+        print_qty: printQty,
+        printed_count: steps.filter(Boolean).length,
+        copies_to_print: remainingCopies,
+        auto_print_mode: configPayload.auto_print_mode,
+        require_paper_alert: configPayload.auto_print_mode === 'both',
+        created_at_wib: claimed.created_at_wib,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 4. POST /operator/api/bridge/job-status -> Python melapor waiting_paper / printing / copy_done / completed / error
+exports.bridgeUpdateJobStatus = async (req, res) => {
+  try {
+    const setting = req.bridgeSetting || (await Setting.getGlobal());
+    const orderId = String(req.body.order_id || '').trim();
+    const state = String(req.body.state || '').trim().toLowerCase();
+    const printerStatus = String(req.body.printer_status || '').trim().slice(0, 120);
+    const errorMessage = String(req.body.error || req.body.message || '').trim().slice(0, 250);
+    const currentCopy = Math.max(0, parseInt(req.body.current_copy, 10) || 0);
+    const now = new Date();
+
+    if (!orderId || !state) {
+      return res.status(400).json({ success: false, message: 'order_id dan state wajib diisi.' });
+    }
+
+    const trx = await Transaction.findOne({ order_id: orderId });
+    if (!trx) {
+      return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+    }
+
+    const printQty = clampPrintQty(trx.print_qty, 1);
+    const steps = normalizePrintedSteps(trx.printed_steps, printQty, trx.printed_count);
+    let deletedFromImageKit = false;
+
+    if (state === 'waiting_paper') {
+      trx.auto_print_state = 'waiting_paper';
+      trx.auto_print_printer_status = printerStatus || 'PAPER_OUT';
+      trx.auto_print_error = '';
+      if (currentCopy > 0) trx.auto_print_current_copy = currentCopy;
+
+      setting.print_bridge_last_seen_at = now;
+      setting.print_bridge_status = 'paper_out';
+      setting.print_bridge_message =
+        errorMessage ||
+        `Menunggu kertas ${trx.auto_print_paper_type === 'news' ? 'A4 Newspaper' : '4R Strip'} (${orderId})`;
+    } else if (state === 'printing') {
+      trx.auto_print_state = 'printing';
+      trx.auto_print_printer_status = printerStatus || 'PRINTING';
+      trx.auto_print_error = '';
+      if (!trx.auto_print_started_at) trx.auto_print_started_at = now;
+      trx.auto_print_current_copy = currentCopy > 0 ? currentCopy : Math.max(1, trx.printed_count + 1);
+
+      // KUNCI UTAMA: Begitu printer terkonfirmasi aktif mencetak -> RILIS QR di tablet!
+      if (!trx.qr_released) {
+        trx.qr_released = true;
+        trx.qr_released_by = 'printer';
+        trx.qr_released_at = now;
+      }
+
+      setting.print_bridge_last_seen_at = now;
+      setting.print_bridge_status = 'printing';
+      setting.print_bridge_message = `Sedang mencetak ${orderId} (lembar ${trx.auto_print_current_copy}/${printQty})`;
+    } else if (state === 'copy_done') {
+      // Tandai 1 lembar selesai dicetak pada printed_steps
+      const nextIdx = steps.findIndex((done) => !done);
+      if (nextIdx >= 0) {
+        steps[nextIdx] = true;
+      }
+      const printedCount = steps.filter(Boolean).length;
+      const allCompleted = printedCount >= printQty;
+
+      trx.printed_steps = steps;
+      trx.printed_count = printedCount;
+      trx.auto_print_copies_remaining = Math.max(0, printQty - printedCount);
+      trx.auto_print_printer_status = printerStatus || 'COPY_DONE';
+      trx.markModified('printed_steps');
+
+      if (!trx.qr_released) {
+        trx.qr_released = true;
+        trx.qr_released_by = 'printer';
+        trx.qr_released_at = now;
+      }
+
+      if (allCompleted) {
+        deletedFromImageKit = await cleanupPrintOnlyFileIfSafe(trx);
+        trx.print_status = 1;
+        trx.print_url = '';
+        trx.print_file_id = '';
+        trx.auto_print_state = 'completed';
+        trx.auto_print_completed_at = now;
+        trx.auto_print_error = '';
+
+        setting.print_bridge_status = 'online';
+        setting.print_bridge_message = `Selesai mencetak ${orderId}`;
+      } else {
+        trx.auto_print_state = 'printing';
+        setting.print_bridge_status = 'printing';
+        setting.print_bridge_message = `Lembar ${printedCount}/${printQty} selesai (${orderId})`;
+      }
+      setting.print_bridge_last_seen_at = now;
+    } else if (state === 'completed') {
+      for (let i = 0; i < printQty; i++) steps[i] = true;
+      trx.printed_steps = steps;
+      trx.printed_count = printQty;
+      trx.auto_print_copies_remaining = 0;
+      trx.auto_print_current_copy = printQty;
+      trx.auto_print_state = 'completed';
+      trx.auto_print_completed_at = now;
+      trx.auto_print_printer_status = printerStatus || 'COMPLETED';
+      trx.auto_print_error = '';
+      trx.markModified('printed_steps');
+
+      if (!trx.qr_released) {
+        trx.qr_released = true;
+        trx.qr_released_by = 'printer';
+        trx.qr_released_at = now;
+      }
+
+      deletedFromImageKit = await cleanupPrintOnlyFileIfSafe(trx);
+      trx.print_status = 1;
+      trx.print_url = '';
+      trx.print_file_id = '';
+
+      setting.print_bridge_last_seen_at = now;
+      setting.print_bridge_status = 'online';
+      setting.print_bridge_message = `Selesai mencetak ${orderId} (${printQty} lembar)`;
+    } else if (state === 'error') {
+      trx.auto_print_state = 'error';
+      trx.auto_print_printer_status = printerStatus || 'ERROR';
+      trx.auto_print_error = errorMessage || 'Terjadi kendala saat mencetak ke Epson L1100.';
+
+      setting.print_bridge_last_seen_at = now;
+      setting.print_bridge_status = 'error';
+      setting.print_bridge_message = trx.auto_print_error;
+    } else if (state === 'queued') {
+      trx.auto_print_state = 'queued';
+      trx.auto_print_claimed_by = '';
+      trx.auto_print_claimed_at = null;
+      trx.auto_print_printer_status = printerStatus || 'REQUEUED';
+      setting.print_bridge_last_seen_at = now;
+      setting.print_bridge_status = 'online';
+    } else {
+      return res.status(400).json({ success: false, message: `State tidak dikenal: ${state}` });
+    }
+
+    await Promise.all([trx.save(), setting.save()]);
+
+    return res.json({
+      success: true,
+      data: {
+        order_id: trx.order_id,
+        auto_print_state: trx.auto_print_state,
+        qr_released: trx.qr_released,
+        printed_count: trx.printed_count,
+        print_qty: printQty,
+        all_completed: trx.print_status === 1,
+        deletedFromImageKit,
+      },
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });

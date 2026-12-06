@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 
 const imagekitBackupSchema = new mongoose.Schema(
@@ -9,6 +10,24 @@ const imagekitBackupSchema = new mongoose.Schema(
     url_endpoint: { type: String, required: true, trim: true },
     active: { type: Boolean, default: true },
     priority: { type: Number, default: 1 },
+  },
+  { _id: false }
+);
+
+// Pengaturan margin, gap, borderless, dan kalibrasi cetak (tersinkron antara Operator Web & Skrip Python)
+const printLayoutSchema = new mongoose.Schema(
+  {
+    borderless: { type: Boolean, default: true },
+    fit_mode: { type: String, enum: ['cover', 'contain', 'stretch'], default: 'cover' },
+    gap_mm: { type: Number, default: 0 }, // margin/gap seragam (mm)
+    margin_top_mm: { type: Number, default: 0 },
+    margin_right_mm: { type: Number, default: 0 },
+    margin_bottom_mm: { type: Number, default: 0 },
+    margin_left_mm: { type: Number, default: 0 },
+    scale_percent: { type: Number, default: 100, min: 50, max: 130 }, // overscan/zoom borderless (%)
+    offset_x_mm: { type: Number, default: 0 }, // geser halus horizontal (mm)
+    offset_y_mm: { type: Number, default: 0 }, // geser halus vertikal (mm)
+    updated_at: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -36,6 +55,61 @@ const settingSchema = new mongoose.Schema(
     // Multi-Account ImageKit Failover (khusus media sesi; aset frame & QRIS tetap di akun primary .env)
     imagekit_active_session_account: { type: String, default: 'auto', trim: true },
     imagekit_backups: { type: [imagekitBackupSchema], default: [] },
+
+    // =========================================================================
+    // AUTO-PRINT BRIDGE (EPSON L1100) & 3 MODE OPERASI OPERATOR
+    // =========================================================================
+    auto_print_enabled: { type: Boolean, default: true },
+    auto_print_mode: {
+      type: String,
+      enum: ['strip', 'news', 'both'], // strip = Strip saja | news = Newspaper saja | both = Keduanya (peringatan ganti kertas)
+      default: 'both',
+    },
+    auto_print_wait_qr: { type: Boolean, default: true }, // Tahan QR di tablet sampai printer terkonfirmasi aktif mencetak
+    auto_print_qr_timeout_sec: { type: Number, default: 45, min: 10, max: 180 }, // Batas aman timeout tablet
+
+    // Nama profil printer Windows yang ditembak skrip Python lokal
+    print_printer_strip: { type: String, default: 'EPSON_STRIP_4R', trim: true },
+    print_printer_news: { type: String, default: 'EPSON_NEWS_A4', trim: true },
+
+    // Pengaturan gap margin & borderless per tipe kertas (sinkron langsung ke Python)
+    print_layout_strip: {
+      type: printLayoutSchema,
+      default: () => ({
+        borderless: true,
+        fit_mode: 'cover',
+        gap_mm: 0,
+        margin_top_mm: 0,
+        margin_right_mm: 0,
+        margin_bottom_mm: 0,
+        margin_left_mm: 0,
+        scale_percent: 100,
+        offset_x_mm: 0,
+        offset_y_mm: 0,
+      }),
+    },
+    print_layout_news: {
+      type: printLayoutSchema,
+      default: () => ({
+        borderless: false,
+        fit_mode: 'cover',
+        gap_mm: 0,
+        margin_top_mm: 0,
+        margin_right_mm: 0,
+        margin_bottom_mm: 0,
+        margin_left_mm: 0,
+        scale_percent: 100,
+        offset_x_mm: 0,
+        offset_y_mm: 0,
+      }),
+    },
+
+    // Autentikasi & Status Live Heartbeat Skrip Python Lokal
+    print_bridge_token: { type: String, default: '', trim: true },
+    print_bridge_last_seen_at: { type: Date, default: null },
+    print_bridge_status: { type: String, default: 'offline', trim: true }, // online | printing | paper_out | error | offline
+    print_bridge_message: { type: String, default: '', trim: true },
+    print_bridge_host: { type: String, default: '', trim: true },
   },
   { timestamps: true }
 );
@@ -43,7 +117,32 @@ const settingSchema = new mongoose.Schema(
 settingSchema.statics.getGlobal = async function () {
   let doc = await this.findOne({ key: 'global' });
   if (!doc) {
-    doc = await this.create({ key: 'global' });
+    const defaultToken =
+      (process.env.PRINT_BRIDGE_TOKEN || '').trim() || crypto.randomBytes(16).toString('hex');
+    doc = await this.create({
+      key: 'global',
+      print_bridge_token: defaultToken,
+    });
+    return doc;
+  }
+
+  // Pastikan dokumen lama otomatis memiliki token bridge dan layout default jika belum ada
+  let dirty = false;
+  if (!doc.print_bridge_token) {
+    doc.print_bridge_token =
+      (process.env.PRINT_BRIDGE_TOKEN || '').trim() || crypto.randomBytes(16).toString('hex');
+    dirty = true;
+  }
+  if (!doc.print_layout_strip) {
+    doc.print_layout_strip = { borderless: true, fit_mode: 'cover', gap_mm: 0, scale_percent: 100 };
+    dirty = true;
+  }
+  if (!doc.print_layout_news) {
+    doc.print_layout_news = { borderless: false, fit_mode: 'cover', gap_mm: 0, scale_percent: 100 };
+    dirty = true;
+  }
+  if (dirty) {
+    await doc.save();
   }
   return doc;
 };

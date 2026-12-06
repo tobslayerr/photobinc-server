@@ -45,10 +45,55 @@ const transactionSchema = new mongoose.Schema(
     printed_steps: { type: [Boolean], default: [] }, // status per cetakan, mis. [true, false] = cetakan ke-1 selesai, ke-2 belum
     print_status: { type: Number, default: 0 }, // 0 = antre / cetak sebagian, 1 = semua cetakan selesai
 
+    // =========================================================================
+    // ANTREAN AUTO-PRINT (PYTHON BRIDGE) & GERBANG RILIS QR TABLET
+    // =========================================================================
+    auto_print_state: {
+      type: String,
+      enum: [
+        'none',          // belum masuk antrean auto-print
+        'queued',        // siap diambil skrip Python lokal
+        'claimed',       // diambil skrip Python, sedang download / kirim ke spooler
+        'waiting_paper', // Epson L1100 mendeteksi PAPER_OUT, menunggu operator masukkan kertas
+        'printing',      // printer terkonfirmasi aktif mencetak -> QR di tablet langsung muncul
+        'completed',     // seluruh lembar selesai dicetak
+        'error',         // error printer / download / spooler
+        'skipped',       // dilewati / dibypass manual oleh operator
+      ],
+      default: 'none',
+      index: true,
+    },
+    auto_print_paper_type: {
+      type: String,
+      enum: ['strip', 'news', ''],
+      default: '',
+    },
+    auto_print_current_copy: { type: Number, default: 0, min: 0 }, // lembar ke-N yang sedang diproses
+    auto_print_copies_remaining: { type: Number, default: 0, min: 0 }, // sisa lembar yang harus dicetak bridge
+    auto_print_attempts: { type: Number, default: 0, min: 0 },
+    auto_print_claimed_by: { type: String, default: '' },
+    auto_print_claimed_at: { type: Date, default: null },
+    auto_print_started_at: { type: Date, default: null },
+    auto_print_completed_at: { type: Date, default: null },
+    auto_print_printer_status: { type: String, default: '' }, // status spooler mentah (PRINTING, PAPER_OUT, dll)
+    auto_print_error: { type: String, default: '' },
+
+    // Gerbang rilis QR di layar tablet
+    qr_released: { type: Boolean, default: false, index: true },
+    qr_released_by: {
+      type: String,
+      enum: ['', 'printer', 'operator_bypass', 'auto_disabled', 'timeout'],
+      default: '',
+    },
+    qr_released_at: { type: Date, default: null },
+
     created_at_wib: { type: String, required: true }, // Format YYYY-MM-DD HH:mm:ss (WIB)
     media_assets: { type: [mediaAssetItemSchema], default: [] },
   },
   { timestamps: true }
 );
+
+// Index komposit untuk polling FIFO antrean cetak Python Bridge agar super cepat
+transactionSchema.index({ auto_print_state: 1, createdAt: 1 });
 
 module.exports = mongoose.model('Transaction', transactionSchema);

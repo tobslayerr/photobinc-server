@@ -1,4 +1,6 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const Setting = require('../models/Setting');
 
 const COOKIE_NAME = 'pb_session';
 
@@ -18,6 +20,29 @@ function getSessionFromReq(req) {
   }
 }
 
+function safeTokenEqual(input, expected) {
+  const a = Buffer.from(String(input || '').trim(), 'utf8');
+  const b = Buffer.from(String(expected || '').trim(), 'utf8');
+  if (a.length === 0 || b.length === 0 || a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
+
+function extractBridgeToken(req) {
+  const headerToken = req.headers['x-bridge-token'];
+  if (headerToken) return String(headerToken).trim();
+
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+
+  if (req.query?.bridge_token) return String(req.query.bridge_token).trim();
+  if (req.body?.bridge_token) return String(req.body.bridge_token).trim();
+  return '';
+}
+
 function requireAuth(allowedRoles = ['admin']) {
   return (req, res, next) => {
     const user = getSessionFromReq(req);
@@ -32,6 +57,39 @@ function requireAuth(allowedRoles = ['admin']) {
     res.locals.user = user;
     next();
   };
+}
+
+async function requireBridgeAuth(req, res, next) {
+  try {
+    const incomingToken = extractBridgeToken(req);
+    if (!incomingToken) {
+      return res.status(401).json({
+        success: false,
+        message: 'Token Print Bridge wajib dikirim melalui header x-bridge-token.',
+      });
+    }
+
+    const setting = await Setting.getGlobal();
+    const envToken = (process.env.PRINT_BRIDGE_TOKEN || '').trim();
+    const matchedDb = safeTokenEqual(incomingToken, setting.print_bridge_token);
+    const matchedEnv = envToken ? safeTokenEqual(incomingToken, envToken) : false;
+
+    if (!matchedDb && !matchedEnv) {
+      return res.status(401).json({
+        success: false,
+        message: 'Token Print Bridge tidak valid.',
+      });
+    }
+
+    req.bridgeSetting = setting;
+    return next();
+  } catch (err) {
+    console.error('[Bridge Auth Error]', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal memverifikasi token Print Bridge.',
+    });
+  }
 }
 
 function renderLogin(req, res) {
@@ -94,6 +152,7 @@ function handleLogout(req, res) {
 
 module.exports = {
   requireAuth,
+  requireBridgeAuth,
   getSessionFromReq,
   renderLogin,
   handleLogin,

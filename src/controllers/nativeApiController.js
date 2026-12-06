@@ -24,6 +24,7 @@ const MAX_NEWS_SLOTS = (Frame.LIMITS && Frame.LIMITS.news) || 4;
 const VALID_MEDIA_TYPES = new Set(['photo', 'video', 'gif', 'raw', 'print']);
 const MIN_PRINT_QTY = 1;
 const MAX_PRINT_QTY = 10;
+const BRIDGE_ONLINE_WINDOW_MS = 18 * 1000;
 
 function toNum(val, fallback = 0) {
   const n = Number(val);
@@ -64,6 +65,43 @@ function inferMediaType(explicitType, filename) {
   if (lowerName.endsWith('.gif') || /(^|[\/_\-])(final_gif_|slide[\-_])/.test(lowerName)) return 'gif';
   if (/(^|[\/_\-])(final_print_|print[\-_])/.test(lowerName)) return 'print';
   return 'photo';
+}
+
+function detectPaperType(packageName, frameInfo = '') {
+  const lowPkg = String(packageName || '').toLowerCase();
+  const lowFrame = String(frameInfo || '').toLowerCase();
+  if (lowPkg.includes('news') || lowFrame.includes('news')) return 'news';
+  return 'strip';
+}
+
+function isBridgeOnline(setting) {
+  const lastSeenMs = setting?.print_bridge_last_seen_at
+    ? new Date(setting.print_bridge_last_seen_at).getTime()
+    : 0;
+  return lastSeenMs > 0 && Date.now() - lastSeenMs <= BRIDGE_ONLINE_WINDOW_MS;
+}
+
+function buildTabletPrintMessage(trx, bridgeOnline) {
+  const paperLabel = trx.auto_print_paper_type === 'news' ? 'Newspaper A4' : 'Strip 4R';
+  if (trx.qr_released) {
+    if (trx.auto_print_state === 'completed') return 'Foto selesai dicetak! Silakan scan QR.';
+    if (trx.auto_print_state === 'printing') return 'Printer sedang mencetak foto Anda! Silakan scan QR.';
+    return 'Siap! Silakan scan QR untuk mengunduh foto.';
+  }
+  switch (trx.auto_print_state) {
+    case 'waiting_paper':
+      return `Menunggu operator memasukkan kertas ${paperLabel}...`;
+    case 'claimed':
+      return `Mengirim foto ke printer ${paperLabel}...`;
+    case 'queued':
+      return bridgeOnline
+        ? `Mengantrekan cetakan ${paperLabel} ke printer...`
+        : 'Menghubungkan ke printer otomatis...';
+    case 'error':
+      return 'Printer perlu bantuan operator sebentar...';
+    default:
+      return 'Menyiapkan QR Code & cetakan foto...';
+  }
 }
 
 function getSafeFreePaymentMethod() {
@@ -118,6 +156,13 @@ exports.getConfig = async (req, res) => {
           expiry_iso: setting.global_voucher_expiry_iso,
           expiry_ts: setting.global_voucher_expiry_ts,
           expiry_label: setting.global_voucher_expiry_label,
+        },
+        auto_print: {
+          enabled: Boolean(setting.auto_print_enabled),
+          mode: setting.auto_print_mode || 'both',
+          wait_qr: Boolean(setting.auto_print_wait_qr),
+          qr_timeout_sec: toNum(setting.auto_print_qr_timeout_sec, 45),
+          bridge_online: isBridgeOnline(setting),
         },
         storage: {
           provider: 'imagekit',
@@ -328,7 +373,6 @@ exports.createTransaction = async (req, res) => {
       chosenPackageLabel = 'Photostrip Promo';
     }
 
-    // Harga sebelum potongan = harga satuan x jumlah cetakan (1-10)
     const originalSubtotal = unitPrice * printQty;
 
     let finalPrice = originalSubtotal;
@@ -338,7 +382,6 @@ exports.createTransaction = async (req, res) => {
     let appliedVoucherType = '';
 
     if (isFreeMode) {
-      // Mode Gratis global: Rp 0 untuk semua qty & tidak memotong kuota voucher
       finalPrice = 0;
       discountAmount = originalSubtotal;
       isFree = true;
@@ -364,13 +407,11 @@ exports.createTransaction = async (req, res) => {
       const discountToApply = packageType === 'news' ? toNum(voucher.amount_news, 0) : toNum(voucher.amount_strip, 0);
 
       if (voucher.type === 'free') {
-        // Voucher Gratis hanya menggratiskan 1 qty pertama; sisa (qty - 1) tetap bayar normal
         discountAmount = unitPrice;
         finalPrice = Math.max(0, originalSubtotal - unitPrice);
         isFree = finalPrice === 0;
         appliedVoucherType = 'free';
       } else if (voucher.type === 'discount' && discountToApply > 0) {
-        // Voucher Diskon hanya memotong harga 1 kali dari total
         discountAmount = Math.min(originalSubtotal, discountToApply);
         finalPrice = Math.max(0, originalSubtotal - discountAmount);
         isFree = finalPrice === 0;
@@ -382,7 +423,6 @@ exports.createTransaction = async (req, res) => {
         });
       }
 
-      // Klaim Atomik: mencegah 1 voucher dipakai 2x secara bersamaan
       const claimed = await Voucher.findOneAndUpdate(
         {
           _id: voucher._id,
@@ -442,10 +482,11 @@ exports.createTransaction = async (req, res) => {
       printed_count: 0,
       printed_steps: Array(printQty).fill(false),
       print_status: 0,
+      auto_print_state: 'none',
+      auto_print_paper_type: packageType === 'news' ? 'news' : 'strip',
       created_at_wib: clientSqlDatetime,
     });
 
-    // Jika mode Midtrans aktif & transaksi berbayar (> 0)
     if (!isFree && setting.use_midtrans === 'yes' && setting.midtrans_server_key) {
       const token = await createSnapTransaction({
         serverKey: setting.midtrans_server_key,
@@ -539,7 +580,6 @@ exports.checkPayment = async (req, res) => {
       return res.json({ success: true, data: { status: 'cancelled' } });
     }
 
-    // Jika mode Midtrans aktif, cek status live ke API Midtrans
     const setting = await Setting.getGlobal();
     if (setting.use_midtrans === 'yes' && setting.midtrans_server_key) {
       const liveStatus = await checkMidtransStatus({
@@ -617,6 +657,7 @@ exports.registerUploadedMedia = async (req, res) => {
           fileId: fileId || '',
           storage_account_id: resolvedAccountId,
           type: resolvedType,
+          is_print_source: resolvedType === 'print',
         },
       },
       { upsert: true, new: true }
@@ -649,6 +690,7 @@ exports.uploadMediaFallback = async (req, res) => {
     const filename = `${prefix}${Math.floor(Date.now() / 1000)}-${Math.floor(1000 + Math.random() * 9000)}.${ext}`;
 
     const uploaded = await uploadBufferToImageKit(req.file.buffer, filename, '/photobooth/sessions');
+    const resolvedType = inferMediaType(fileType, uploaded.filename);
 
     await MediaAsset.findOneAndUpdate(
       { filename: uploaded.filename },
@@ -658,7 +700,8 @@ exports.uploadMediaFallback = async (req, res) => {
           url: uploaded.url,
           fileId: uploaded.fileId,
           storage_account_id: uploaded.storage_account_id || 'primary',
-          type: inferMediaType(fileType, uploaded.filename),
+          type: resolvedType,
+          is_print_source: resolvedType === 'print',
         },
       },
       { upsert: true }
@@ -677,7 +720,7 @@ exports.uploadMediaFallback = async (req, res) => {
   }
 };
 
-// 7. POST /wp-json/photobooth/v1/session/finalize
+// 7. POST /wp-json/photobooth/v1/session/finalize (Sekaligus mendaftarkan ke antrean Auto-Print & Gerbang QR)
 exports.finalizeSession = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -701,7 +744,13 @@ exports.finalizeSession = async (req, res) => {
 
     const effectiveFiles = filesArray.length > 0 ? filesArray : [printFilename];
     const allLookupNames = printFilename ? [...new Set([...effectiveFiles, printFilename])] : [...effectiveFiles];
-    const assetDocs = await MediaAsset.find({ filename: { $in: allLookupNames } }).lean();
+
+    const [assetDocs, setting, existingOrder] = await Promise.all([
+      MediaAsset.find({ filename: { $in: allLookupNames } }).lean(),
+      Setting.getGlobal(),
+      Transaction.findOne({ order_id: orderId }),
+    ]);
+
     const assetMap = new Map(assetDocs.map((a) => [a.filename, a]));
 
     const mediaAssets = effectiveFiles.map((fname) => {
@@ -715,10 +764,18 @@ exports.finalizeSession = async (req, res) => {
       };
     });
 
+    // Tentukan file sumber cetak (prioritas print_filename, fallback ke asset print/photo)
+    const fallbackPrintAsset =
+      mediaAssets.find((a) => a.type === 'print' && a.url) ||
+      mediaAssets.find((a) => a.type === 'photo' && a.url) ||
+      mediaAssets[0] ||
+      null;
     const printAsset = printFilename ? assetMap.get(printFilename) : null;
-    const printUrl = printAsset ? printAsset.url : '';
-    const printFileId = printAsset ? printAsset.fileId : '';
-    const printStorageAccountId = printAsset ? (printAsset.storage_account_id || 'primary') : 'primary';
+    const printUrl = printAsset ? printAsset.url : (fallbackPrintAsset?.url || '');
+    const printFileId = printAsset ? printAsset.fileId : (fallbackPrintAsset?.fileId || '');
+    const printStorageAccountId = printAsset
+      ? (printAsset.storage_account_id || 'primary')
+      : (fallbackPrintAsset?.storage_account_id || 'primary');
 
     // Jangan timpa order_id MediaAsset milik transaksi induk ketika ini adalah add-on cetak ulang
     if (!isAddon) {
@@ -738,11 +795,34 @@ exports.finalizeSession = async (req, res) => {
     const baseUrl = getBaseUrl(req);
     const masterLink = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}&f=${encodeURIComponent(encodedFiles)}`;
 
-    const existingOrder = await Transaction.findOne({ order_id: orderId });
     const resolvedQty = clampPrintQty(
       req.body.print_qty ?? req.body.qty ?? existingOrder?.print_qty,
       1
     );
+
+    // Tentukan status antrean Auto-Print & apakah QR ditahan sampai printer mencetak
+    const paperType = detectPaperType(pkg || existingOrder?.package_name, frameInfo || existingOrder?.frame_info);
+    const activeMode = setting.auto_print_mode || 'both';
+    const matchesActiveMode = activeMode === 'both' || activeMode === paperType;
+    const shouldAutoPrint = Boolean(setting.auto_print_enabled) && matchesActiveMode && Boolean(printUrl);
+    const shouldHoldQr = shouldAutoPrint && Boolean(setting.auto_print_wait_qr);
+
+    const autoPrintFields = {
+      auto_print_state: shouldAutoPrint ? 'queued' : 'none',
+      auto_print_paper_type: paperType,
+      auto_print_current_copy: 0,
+      auto_print_copies_remaining: shouldAutoPrint ? resolvedQty : 0,
+      auto_print_attempts: 0,
+      auto_print_claimed_by: '',
+      auto_print_claimed_at: null,
+      auto_print_started_at: null,
+      auto_print_completed_at: null,
+      auto_print_printer_status: shouldAutoPrint ? 'QUEUED' : 'MANUAL',
+      auto_print_error: '',
+      qr_released: !shouldHoldQr,
+      qr_released_by: shouldHoldQr ? '' : 'auto_disabled',
+      qr_released_at: shouldHoldQr ? null : new Date(),
+    };
 
     if (existingOrder) {
       existingOrder.parent_order_id = parentOrderId || existingOrder.parent_order_id;
@@ -759,9 +839,9 @@ exports.finalizeSession = async (req, res) => {
       existingOrder.printed_steps = Array(resolvedQty).fill(false);
       existingOrder.print_status = 0;
       existingOrder.media_assets = mediaAssets;
+      Object.assign(existingOrder, autoPrintFields);
       await existingOrder.save();
     } else {
-      const setting = await Setting.getGlobal();
       const isFreeMode = setting.free_mode === 'yes';
 
       let unitPrice = toNum(setting.price_strip, 15000);
@@ -794,6 +874,7 @@ exports.finalizeSession = async (req, res) => {
         print_status: 0,
         created_at_wib: clientSqlDatetime,
         media_assets: mediaAssets,
+        ...autoPrintFields,
       });
     }
 
@@ -803,6 +884,100 @@ exports.finalizeSession = async (req, res) => {
         message: 'Sesi berhasil disimpan',
         download_url: masterLink,
         print_qty: resolvedQty,
+        auto_print_state: autoPrintFields.auto_print_state,
+        auto_print_paper_type: paperType,
+        wait_for_print: shouldHoldQr,
+        qr_released: !shouldHoldQr,
+        qr_timeout_sec: toNum(setting.auto_print_qr_timeout_sec, 45),
+        bridge_online: isBridgeOnline(setting),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 8. GET /wp-json/photobooth/v1/session/print-status?order_id=... (Polling layar loading QR tablet)
+exports.getPrintStatus = async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    const orderId = String(req.query.order_id || '').trim();
+    if (!orderId) {
+      return res.status(400).json({ success: false, message: 'order_id wajib diisi.' });
+    }
+
+    const [trx, setting] = await Promise.all([
+      Transaction.findOne({ order_id: orderId })
+        .select(
+          'order_id media_link print_qty printed_count print_status auto_print_state auto_print_paper_type auto_print_current_copy auto_print_printer_status auto_print_error qr_released qr_released_by'
+        )
+        .lean(),
+      Setting.getGlobal(),
+    ]);
+
+    if (!trx) {
+      return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+    }
+
+    const bridgeOnline = isBridgeOnline(setting);
+    const qrReleased =
+      Boolean(trx.qr_released) ||
+      trx.print_status === 1 ||
+      ['printing', 'completed', 'skipped', 'none'].includes(trx.auto_print_state || 'none') ||
+      !setting.auto_print_enabled ||
+      !setting.auto_print_wait_qr;
+
+    return res.json({
+      success: true,
+      data: {
+        order_id: trx.order_id,
+        auto_print_state: trx.auto_print_state || 'none',
+        paper_type: trx.auto_print_paper_type || 'strip',
+        print_qty: trx.print_qty || 1,
+        printed_count: trx.printed_count || 0,
+        current_copy: trx.auto_print_current_copy || 0,
+        printer_status: trx.auto_print_printer_status || '',
+        error: trx.auto_print_error || '',
+        qr_released: qrReleased,
+        qr_released_by: trx.qr_released_by || (qrReleased ? 'printer' : ''),
+        download_url: trx.media_link || '',
+        bridge_online: bridgeOnline,
+        qr_timeout_sec: toNum(setting.auto_print_qr_timeout_sec, 45),
+        message: buildTabletPrintMessage({ ...trx, qr_released: qrReleased }, bridgeOnline),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 9. POST /wp-json/photobooth/v1/session/release-qr-timeout (Pengaman batas waktu di tablet)
+exports.releaseQrOnTimeout = async (req, res) => {
+  try {
+    const orderId = String(req.body.order_id || '').trim();
+    if (!orderId) {
+      return res.status(400).json({ success: false, message: 'order_id wajib diisi.' });
+    }
+
+    const trx = await Transaction.findOne({ order_id: orderId });
+    if (!trx) {
+      return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+    }
+
+    if (!trx.qr_released) {
+      trx.qr_released = true;
+      trx.qr_released_by = 'timeout';
+      trx.qr_released_at = new Date();
+      await trx.save();
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        order_id: trx.order_id,
+        qr_released: true,
+        qr_released_by: trx.qr_released_by,
+        download_url: trx.media_link || '',
       },
     });
   } catch (err) {
