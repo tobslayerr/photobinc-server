@@ -135,7 +135,7 @@
       max-width: 460px;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 12px;
     }
 
     /* Top Brand Bar */
@@ -261,23 +261,87 @@
       color: #fff;
     }
 
-    /* Kartu Unduh Semua ke Galeri (Tanpa ZIP) */
+    /* ===================================================================== */
+    /* KARTU HERO UNDUH SEMUA KE GALERI (MENONJOL + JEDA IZIN BROWSER)       */
+    /* ===================================================================== */
     .neo-saveall-card {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(236, 72, 153, 0.16) 100%);
-      border: 1px solid rgba(165, 180, 252, 0.42);
-      border-radius: 16px;
-      padding: 11px 12px;
+      position: relative;
+      background: linear-gradient(145deg, rgba(30, 41, 82, 0.95) 0%, rgba(49, 25, 68, 0.92) 100%);
+      border: 2px solid rgba(129, 140, 248, 0.72);
+      border-radius: 20px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+      gap: 10px;
+      box-shadow:
+        0 14px 34px rgba(0, 0, 0, 0.42),
+        0 0 24px rgba(99, 102, 241, 0.25);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
     }
+    .neo-saveall-card.is-awaiting-permission {
+      background: linear-gradient(145deg, rgba(66, 42, 10, 0.96) 0%, rgba(42, 27, 8, 0.96) 100%);
+      border-color: #facc15;
+      box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.5),
+        0 0 28px rgba(250, 204, 21, 0.35);
+    }
+    .neo-saveall-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .neo-saveall-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(250, 204, 21, 0.2);
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      font-family: 'Space Mono', monospace;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 99px;
+      letter-spacing: 0.04em;
+    }
+    .neo-saveall-count {
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      color: #e0e7ff;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3px 8px;
+      border-radius: 99px;
+    }
+    .neo-saveall-title {
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -0.01em;
+      line-height: 1.25;
+    }
+    .neo-saveall-breakdown {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      line-height: 1.4;
+      margin-top: -4px;
+    }
+    .neo-saveall-breakdown strong {
+      color: #f8fafc;
+    }
+
     .neo-saveall-btn {
+      position: relative;
+      overflow: hidden;
       width: 100%;
-      border: none;
-      border-radius: 12px;
-      padding: 12px 14px;
-      font-size: 12.5px;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      border-radius: 14px;
+      padding: 15px 16px;
+      font-size: 13.5px;
       font-weight: 800;
       letter-spacing: 0.03em;
       text-transform: uppercase;
@@ -285,55 +349,165 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 9px;
       font-family: inherit;
-      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #ec4899 100%);
-      color: #fff;
-      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+      background: linear-gradient(135deg, #22c55e 0%, #10b981 55%, #06b6d4 100%);
+      color: #042f2e;
+      box-shadow: 0 10px 26px rgba(16, 185, 129, 0.42);
       transition: transform 0.14s ease, opacity 0.15s ease;
+    }
+    .neo-saveall-btn::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -75%;
+      width: 45%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+      transform: skewX(-22deg);
+      animation: ctaShimmer 2.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .neo-saveall-btn i {
+      font-size: 19px;
+      flex-shrink: 0;
     }
     .neo-saveall-btn:active {
       transform: scale(0.97);
     }
     .neo-saveall-btn:disabled {
-      opacity: 0.82;
+      opacity: 0.85;
       cursor: wait;
     }
+    .neo-saveall-btn:disabled::after,
+    .neo-saveall-btn.is-done::after {
+      animation: none;
+      display: none;
+    }
     .neo-saveall-btn.is-ready-tap {
-      background: linear-gradient(135deg, #facc15 0%, #f59e0b 100%);
+      background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
       color: #1c1917;
-      box-shadow: 0 8px 22px rgba(250, 204, 21, 0.42);
-      animation: pulseReady 1s ease-in-out infinite;
+      border-color: #fef08a;
+      box-shadow: 0 10px 28px rgba(250, 204, 21, 0.5);
+      animation: pulseReady 1.05s ease-in-out infinite;
     }
     .neo-saveall-btn.is-done {
       background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
       color: #052e16;
+      border-color: #bbf7d0;
       box-shadow: 0 8px 20px rgba(34, 197, 94, 0.35);
     }
-    .neo-saveall-sub {
-      font-size: 11px;
-      font-weight: 600;
-      color: #cbd5e1;
-      text-align: center;
-      line-height: 1.4;
+
+    @keyframes ctaShimmer {
+      0% { left: -75%; }
+      45%, 100% { left: 135%; }
     }
-    .neo-saveall-sub strong {
-      color: #fff;
-    }
+
     .neo-saveall-progress-track {
       display: none;
       width: 100%;
-      height: 6px;
+      height: 7px;
       border-radius: 99px;
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.14);
       overflow: hidden;
     }
     .neo-saveall-progress-fill {
       width: 0%;
       height: 100%;
       border-radius: 99px;
-      background: linear-gradient(90deg, #4ade80, #38bdf8);
+      background: linear-gradient(90deg, #4ade80, #fde047);
       transition: width 0.25s ease;
+    }
+
+    /* Kotak Instruksi Langkah Jelas di Dalam Kartu Unduh Semua */
+    .neo-saveall-guide {
+      background: rgba(9, 13, 22, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 13px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .neo-saveall-guide.is-alert {
+      background: rgba(250, 204, 21, 0.16);
+      border: 1.5px solid rgba(250, 204, 21, 0.8);
+    }
+    .neo-guide-head {
+      font-size: 11px;
+      font-weight: 800;
+      color: #e0e7ff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      letter-spacing: 0.02em;
+    }
+    .neo-saveall-guide.is-alert .neo-guide-head {
+      color: #fde047;
+      font-size: 11.5px;
+    }
+    .neo-guide-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .neo-guide-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #e2e8f0;
+      line-height: 1.4;
+    }
+    .neo-guide-num {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      font-family: 'Space Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .neo-saveall-guide.is-alert .neo-guide-num {
+      background: #facc15;
+      color: #1c1917;
+    }
+    .neo-guide-step strong {
+      color: #fff;
+    }
+    .neo-saveall-guide.is-alert .neo-guide-step strong {
+      color: #fef08a;
+    }
+
+    .neo-saveall-secondary-row {
+      display: none;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .neo-saveall-secondary-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: #fef3c7;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .neo-saveall-secondary-btn:active {
+      transform: scale(0.96);
     }
 
     /* AR Banner */
@@ -825,7 +999,7 @@
     }
     @keyframes pulseReady {
       0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.025); }
+      50% { transform: scale(1.02); }
     }
 
     @media (max-width: 380px) {
@@ -910,17 +1084,43 @@
           <span id="inapp-browser-text">Agar unduhan lancar tanpa diblokir, ketuk <strong>⋮ / ...</strong> lalu pilih <strong>Buka di Browser (Chrome / Safari)</strong>.</span>
         </div>
 
-        <!-- TOMBOL UNDUH SEMUA KE GALERI (TANPA ZIP — ADAPTIF ANDROID & IPHONE) -->
+        <!-- KARTU HERO UNDUH SEMUA FILE SEKALIGUS (MENONJOL + JEDA IZIN BROWSER) -->
         <div class="neo-saveall-card" id="neo-saveall-card">
+          <div class="neo-saveall-head">
+            <span class="neo-saveall-eyebrow"><i class="ri-flashlight-fill"></i> PALING PRAKTIS &bull; TANPA ZIP</span>
+            <span class="neo-saveall-count" id="saveall-count-pill">TOTAL <%= totalPosts %> FILE HD</span>
+          </div>
+
+          <div>
+            <h2 class="neo-saveall-title" id="saveall-title">Simpan Semua Foto &amp; Video Sekaligus</h2>
+            <div class="neo-saveall-breakdown" id="saveall-breakdown">
+              Langsung masuk ke Galeri HP tanpa perlu unduh satu per satu.
+            </div>
+          </div>
+
           <button type="button" id="btn-download-all" class="neo-saveall-btn">
-            <i class="ri-gallery-fill"></i>
-            <span id="btn-download-all-text">UNDUH SEMUA KE GALERI (<%= totalPosts %> FILE)</span>
+            <i class="ri-download-cloud-2-fill" id="btn-download-all-icon"></i>
+            <span id="btn-download-all-text">UNDUH SEMUA FILE (<%= totalPosts %> FILE)</span>
           </button>
+
           <div class="neo-saveall-progress-track" id="saveall-progress-track">
             <div class="neo-saveall-progress-fill" id="saveall-progress-fill"></div>
           </div>
-          <div class="neo-saveall-sub" id="saveall-sub-text">
-            Tanpa ZIP &bull; Semua foto &amp; video langsung masuk ke Galeri HP.
+
+          <!-- KOTAK INSTRUKSI LANGKAH YANG JELAS & BERUBAH SAAT JEDA IZIN -->
+          <div class="neo-saveall-guide" id="saveall-guide-box">
+            <div class="neo-guide-head" id="saveall-guide-head">
+              <i class="ri-information-fill"></i>
+              <span>CARA UNDUH SEMUA:</span>
+            </div>
+            <div class="neo-guide-steps" id="saveall-guide-steps"></div>
+          </div>
+
+          <!-- TOMBOL CADANGAN SAAT JEDA (JIKA FILE KE-2 TERLEWAT OLEH BROWSER OEM) -->
+          <div class="neo-saveall-secondary-row" id="saveall-secondary-row">
+            <button type="button" id="btn-retry-from-second" class="neo-saveall-secondary-btn">
+              <i class="ri-restart-line"></i> File ke-2 belum masuk? Lanjut dari File ke-2
+            </button>
           </div>
         </div>
 
@@ -1015,7 +1215,7 @@
           <!-- TIP KHUSUS PENGGUNA IPHONE -->
           <div id="ios-save-hint" class="neo-ios-tip" style="display:none;">
             <i class="ri-apple-fill"></i>
-            <span>Pengguna iPhone: klik <strong>UNDUH SEMUA KE GALERI</strong> di atas agar semua foto langsung masuk <strong>Photos</strong> (tajam &amp; tanpa blur), atau klik <strong>UNDUH HD</strong> untuk simpan ke aplikasi <em>File</em>.</span>
+            <span>Pengguna iPhone: gunakan tombol <strong>SIMPAN SEMUA KE PHOTOS</strong> di atas agar seluruh foto &amp; video langsung masuk Galeri (tajam &amp; anti-blur).</span>
           </div>
         </div>
 
@@ -1045,7 +1245,7 @@
         const isAndroid = /Android/i.test(ua);
         const isInAppBrowser = /(BytedanceWebview|musical_ly|TikTok|Instagram|FBAN|FBAV|Line\/|WhatsApp)/i.test(ua);
 
-        // Cache RAM khusus ketika tombol "Simpan Semua" atau "Share" dipencet (TIDAK auto-prefetch saat buka halaman)
+        // Cache RAM khusus ketika tombol "Simpan Semua" (iOS) atau "Share" dipencet
         const preparedFileCache = new Map();
 
         // Pengaman otomatis: pisahkan file pose HD ke kategori 'raw' jika sempat masuk 'frame'
@@ -1125,12 +1325,19 @@
         const inAppEl         = document.getElementById('inapp-browser-banner');
         const inAppText       = document.getElementById('inapp-browser-text');
 
-        // Elemen Unduh Semua ke Galeri
+        // Elemen Kartu Unduh Semua ke Galeri
+        const saveAllCard         = document.getElementById('neo-saveall-card');
+        const saveAllBreakdown    = document.getElementById('saveall-breakdown');
         const btnDownloadAll      = document.getElementById('btn-download-all');
+        const btnDownloadAllIcon  = document.getElementById('btn-download-all-icon');
         const btnDownloadAllText  = document.getElementById('btn-download-all-text');
         const saveAllProgressBar  = document.getElementById('saveall-progress-track');
         const saveAllProgressFill = document.getElementById('saveall-progress-fill');
-        const saveAllSubText      = document.getElementById('saveall-sub-text');
+        const saveAllGuideBox     = document.getElementById('saveall-guide-box');
+        const saveAllGuideHead    = document.getElementById('saveall-guide-head');
+        const saveAllGuideSteps   = document.getElementById('saveall-guide-steps');
+        const saveAllSecondaryRow = document.getElementById('saveall-secondary-row');
+        const btnRetryFromSecond  = document.getElementById('btn-retry-from-second');
 
         if (isIOS && iosTipEl) iosTipEl.style.display = 'flex';
         if (isInAppBrowser && inAppEl) {
@@ -1142,16 +1349,65 @@
           }
         }
 
-        if (saveAllSubText) {
+        // Tampilkan rincian isi galeri pada kartu Unduh Semua
+        if (saveAllBreakdown && allCatKeys.length > 0) {
+          const parts = allCatKeys.map((k) => {
+            const lbl = (CAT_META[k] && CAT_META[k].label) || k.toUpperCase();
+            return '<strong>' + countByCat[k] + ' ' + lbl + '</strong>';
+          });
+          saveAllBreakdown.innerHTML = 'Berisi ' + parts.join(' &bull; ') + ' — langsung masuk Galeri tanpa perlu klik satu per satu.';
+        }
+
+        function setGuide(isAlert, headHtml, stepsArr) {
+          if (!saveAllGuideBox || !saveAllGuideHead || !saveAllGuideSteps) return;
+          saveAllGuideBox.classList.toggle('is-alert', Boolean(isAlert));
+          saveAllGuideHead.innerHTML = headHtml;
+          saveAllGuideSteps.innerHTML = stepsArr
+            .map((html, i) =>
+              '<div class="neo-guide-step">' +
+                '<span class="neo-guide-num">' + (i + 1) + '</span>' +
+                '<span>' + html + '</span>' +
+              '</div>'
+            )
+            .join('');
+        }
+
+        function setDefaultSaveAllUI() {
+          if (saveAllCard) saveAllCard.classList.remove('is-awaiting-permission');
+          if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
+          if (btnDownloadAll) {
+            btnDownloadAll.disabled = false;
+            btnDownloadAll.classList.remove('is-ready-tap', 'is-done');
+          }
+          if (btnDownloadAllIcon) btnDownloadAllIcon.className = 'ri-download-cloud-2-fill';
+
           if (isIOS) {
-            saveAllSubText.innerHTML = 'Mode iPhone: akan membuka menu <strong>Simpan ke Photos</strong> agar semua file langsung masuk Galeri (tajam &amp; anti-blur).';
+            if (btnDownloadAllText) {
+              btnDownloadAllText.textContent = 'SIMPAN SEMUA KE PHOTOS (' + PB_ITEMS.length + ' FILE)';
+            }
+            setGuide(false, '<i class="ri-apple-fill"></i><span>CARA SIMPAN SEMUA DI IPHONE:</span>', [
+              'Ketuk tombol hijau di atas, lalu tunggu file <strong>Full HD</strong> selesai disiapkan.',
+              'Ketuk tombol kuning lalu pilih <strong>"Simpan ' + PB_ITEMS.length + ' Item"</strong> agar langsung masuk ke <strong>Photos</strong> (tajam &amp; anti-blur).'
+            ]);
           } else {
-            saveAllSubText.innerHTML = 'Tanpa ZIP &bull; Semua file langsung masuk antrean unduhan browser &amp; otomatis tampil di <strong>Galeri</strong>.';
+            if (btnDownloadAllText) {
+              btnDownloadAllText.textContent = 'UNDUH SEMUA FILE (' + PB_ITEMS.length + ' FILE)';
+            }
+            if (PB_ITEMS.length > 2) {
+              setGuide(false, '<i class="ri-information-fill"></i><span>CARA UNDUH SEMUA (2 LANGKAH MUDAH):</span>', [
+                'Ketuk tombol hijau di atas &rarr; jika muncul pop-up browser <strong>"Unduh beberapa file"</strong>, pilih <strong>IZINKAN / ALLOW</strong>.',
+                'Setelah klik Izinkan, ketuk tombol kuning <strong>LANJUTKAN</strong> &rarr; semua foto &amp; video otomatis masuk ke <strong>Galeri</strong>.'
+              ]);
+            } else {
+              setGuide(false, '<i class="ri-information-fill"></i><span>CARA UNDUH SEMUA:</span>', [
+                'Ketuk tombol hijau di atas &rarr; jika muncul pop-up <strong>"Unduh beberapa file"</strong>, pilih <strong>IZINKAN / ALLOW</strong>.',
+                'Semua file langsung diunduh browser dan otomatis muncul di <strong>Galeri HP</strong>.'
+              ]);
+            }
           }
         }
-        if (btnDownloadAllText && isIOS) {
-          btnDownloadAllText.textContent = 'SIMPAN SEMUA KE PHOTOS (' + PB_ITEMS.length + ' FILE)';
-        }
+
+        setDefaultSaveAllUI();
 
         function formatHintLabels(keys) {
           const labels = keys.map((k) => (CAT_META[k] && CAT_META[k].label) || k.toUpperCase());
@@ -1279,7 +1535,7 @@
           if (tabHint) {
             tabHint.style.display = allCatKeys.length > 1 ? 'flex' : 'none';
             if (tabHintText) {
-              tabHintText.innerHTML = 'Pilih tab di bawah untuk lihat <strong>' + formatHintLabels(allCatKeys) + '</strong>';
+              tabHintText.innerHTML = 'Atau geser tab di bawah untuk unduh satuan: <strong>' + formatHintLabels(allCatKeys) + '</strong>';
             }
           }
         }
@@ -1501,7 +1757,7 @@
           });
         });
 
-        // Feedback ringan 1.5 detik pada tombol UNDUH HD (link native langsung berjalan ke Download Manager browser)
+        // Feedback ringan 1.5 detik pada tombol UNDUH HD satuan
         btnActDl.addEventListener('click', function() {
           const item = getCurrentItem();
           if (!item) return;
@@ -1515,10 +1771,11 @@
         });
 
         // =====================================================================
-        // FITUR UNDUH SEMUA KE GALERI (TANPA ZIP — ADAPTIF ANDROID & IPHONE)
+        // UNDUH SEMUA KE GALERI (2-STEP JEDA IZIN BROWSER ANDROID + iOS SHARE)
         // =====================================================================
         let iosBatches = [];
         let iosBatchCursor = 0;
+        let androidPhase = 'idle'; // 'idle' | 'awaiting_permission' | 'downloading'
         let saveAllBusy = false;
 
         function setSaveAllProgress(done, total) {
@@ -1541,42 +1798,141 @@
           }, 1500);
         }
 
-        async function runAndroidDesktopDownloadAll() {
+        // TAHAP 1 (ANDROID / DESKTOP): Picu File #1 & File #2 agar pop-up "Izinkan / Allow" muncul, lalu JEDA
+        async function startAndroidDesktopStep1() {
+          const total = PB_ITEMS.length;
+          if (total === 0) return;
+
           saveAllBusy = true;
+          androidPhase = 'downloading';
           btnDownloadAll.disabled = true;
           btnDownloadAll.classList.remove('is-done', 'is-ready-tap');
+          if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
 
-          const total = PB_ITEMS.length;
-          setSaveAllProgress(0, total);
-          if (saveAllSubText) {
-            saveAllSubText.innerHTML = 'Jika browser menanyakan izin <strong>unduh beberapa file</strong>, klik <strong>Izinkan</strong>.';
+          // Jika cuma 1 file, langsung unduh tanpa jeda
+          if (total === 1) {
+            setSaveAllProgress(1, 1);
+            triggerNativeBrowserDownload(PB_ITEMS[0]);
+            finishAndroidDownloadAll(1);
+            return;
           }
 
-          for (let i = 0; i < total; i++) {
-            btnDownloadAllText.textContent = 'MENGIRIM KE BROWSER (' + (i + 1) + '/' + total + ')...';
+          setSaveAllProgress(0, total);
+          btnDownloadAllIcon.className = 'ri-loader-4-line spin-anim';
+          btnDownloadAllText.textContent = 'MEMULAI UNDUHAN (1/' + total + ')...';
+          triggerNativeBrowserDownload(PB_ITEMS[0]);
+          setSaveAllProgress(1, total);
+
+          // Beri jeda 800ms sebelum memicu File #2 agar Chrome memunculkan dialog izin "Allow multiple files" dengan bersih
+          await new Promise(r => setTimeout(r, 800));
+
+          btnDownloadAllText.textContent = 'MEMINTA IZIN BROWSER (2/' + total + ')...';
+          triggerNativeBrowserDownload(PB_ITEMS[1]);
+          setSaveAllProgress(2, total);
+
+          // Jika hanya ada 2 file, cukup tampilkan pesan klik Izinkan + tombol cadangan file ke-2
+          if (total === 2) {
+            saveAllBusy = false;
+            androidPhase = 'idle';
+            btnDownloadAll.disabled = false;
+            btnDownloadAll.classList.add('is-done');
+            btnDownloadAllIcon.className = 'ri-check-double-fill';
+            btnDownloadAllText.textContent = '2 FILE DIKIRIM KE BROWSER!';
+            setGuide(true, '<i class="ri-alarm-warning-fill"></i><span>KLIK "IZINKAN / ALLOW" JIKA MUNCUL POP-UP:</span>', [
+              'Jika browser menanyakan izin <strong>"Unduh beberapa file"</strong>, klik <strong>IZINKAN / ALLOW</strong>.',
+              'Kedua file akan langsung tersimpan dan tampil di <strong>Galeri HP</strong>.'
+            ]);
+            if (saveAllSecondaryRow) {
+              btnRetryFromSecond.innerHTML = '<i class="ri-restart-line"></i> File ke-2 belum masuk? Unduh ulang File ke-2';
+              saveAllSecondaryRow.style.display = 'flex';
+            }
+            return;
+          }
+
+          // LEBIH DARI 2 FILE -> JEDA! Beri waktu seluasnya bagi user menekan "Izinkan / Allow"
+          await new Promise(r => setTimeout(r, 400));
+          const remaining = total - 2;
+          saveAllBusy = false;
+          androidPhase = 'awaiting_permission';
+
+          if (saveAllCard) saveAllCard.classList.add('is-awaiting-permission');
+          btnDownloadAll.disabled = false;
+          btnDownloadAll.classList.add('is-ready-tap');
+          btnDownloadAllIcon.className = 'ri-play-circle-fill';
+          btnDownloadAllText.textContent = 'SUDAH IZINKAN? LANJUT UNDUH SISA ' + remaining + ' FILE';
+
+          setGuide(true, '<i class="ri-pause-circle-fill"></i><span>JEDA SEBENTAR — IZINKAN BROWSER DULU:</span>', [
+            'Lihat pop-up browser di atas/bawah layar, lalu klik <strong>"IZINKAN / ALLOW"</strong> untuk unduh banyak file.',
+            'Setelah klik Izinkan, tekan tombol kuning di atas untuk mengunduh <strong>sisa ' + remaining + ' file</strong> sekaligus!'
+          ]);
+
+          if (saveAllSecondaryRow) {
+            btnRetryFromSecond.innerHTML = '<i class="ri-restart-line"></i> File ke-2 terlewat? Lanjut mulai dari File ke-2 (' + (remaining + 1) + ' file)';
+            saveAllSecondaryRow.style.display = 'flex';
+          }
+        }
+
+        // TAHAP 2 (ANDROID / DESKTOP): Lanjutkan sisa file setelah user menekan "Allow"
+        async function resumeAndroidDesktopStep2(startIndex) {
+          const total = PB_ITEMS.length;
+          if (startIndex >= total) {
+            finishAndroidDownloadAll(total);
+            return;
+          }
+
+          saveAllBusy = true;
+          androidPhase = 'downloading';
+          if (saveAllCard) saveAllCard.classList.remove('is-awaiting-permission');
+          if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
+          btnDownloadAll.disabled = true;
+          btnDownloadAll.classList.remove('is-ready-tap', 'is-done');
+          btnDownloadAllIcon.className = 'ri-loader-4-line spin-anim';
+
+          setGuide(false, '<i class="ri-download-2-fill"></i><span>SEDANG MENGIRIM KE ANTREAN BROWSER...</span>', [
+            'Mohon jangan tutup halaman ini sampai seluruh <strong>' + total + ' file</strong> masuk ke daftar unduhan.',
+            'Semua foto &amp; video otomatis muncul di <strong>Galeri HP</strong> begitu selesai.'
+          ]);
+
+          for (let i = startIndex; i < total; i++) {
+            btnDownloadAllText.textContent = 'MENGUNDUH FILE (' + (i + 1) + '/' + total + ')...';
             triggerNativeBrowserDownload(PB_ITEMS[i]);
             setSaveAllProgress(i + 1, total);
             if (i + 1 < total) {
-              await new Promise(r => setTimeout(r, 680));
+              await new Promise(r => setTimeout(r, 850));
             }
           }
 
-          btnDownloadAll.disabled = false;
-          btnDownloadAll.classList.add('is-done');
-          btnDownloadAllText.textContent = total + ' FILE MASUK ANTREAN UNDUHAN!';
-          if (saveAllSubText) {
-            saveAllSubText.innerHTML = isAndroid
-              ? 'Cek notifikasi unduhan di atas — semua foto &amp; video otomatis muncul di <strong>Galeri</strong>.'
-              : 'Seluruh file sedang diunduh oleh Download Manager browser.';
-          }
-
-          setTimeout(() => {
-            saveAllBusy = false;
-            btnDownloadAll.classList.remove('is-done');
-            btnDownloadAllText.textContent = 'UNDUH SEMUA KE GALERI (' + total + ' FILE)';
-          }, 5000);
+          finishAndroidDownloadAll(total);
         }
 
+        function finishAndroidDownloadAll(total) {
+          saveAllBusy = false;
+          androidPhase = 'idle';
+          if (saveAllCard) saveAllCard.classList.remove('is-awaiting-permission');
+          if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
+          btnDownloadAll.disabled = false;
+          btnDownloadAll.classList.remove('is-ready-tap');
+          btnDownloadAll.classList.add('is-done');
+          btnDownloadAllIcon.className = 'ri-check-double-fill';
+          btnDownloadAllText.textContent = 'SEMUA ' + total + ' FILE MASUK ANTREAN UNDUHAN!';
+
+          setGuide(false, '<i class="ri-checkbox-circle-fill" style="color:#4ade80;"></i><span>SELESAI DIKIRIM KE BROWSER:</span>', [
+            isAndroid
+              ? 'Cek notifikasi unduhan di bagian atas layar &rarr; semua foto &amp; video otomatis tampil di <strong>Galeri</strong>.'
+              : 'Cek daftar <strong>Downloads</strong> browser kamu — seluruh file Full HD sedang diunduh.',
+            'Jika ada file yang belum terunduh, kamu bisa klik tombol di atas lagi atau unduh satuan di tab bawah.'
+          ]);
+
+          setTimeout(() => {
+            if (androidPhase === 'idle' && !saveAllBusy) {
+              btnDownloadAll.classList.remove('is-done');
+              btnDownloadAllIcon.className = 'ri-download-cloud-2-fill';
+              btnDownloadAllText.textContent = 'UNDUH SEMUA FILE (' + total + ' FILE)';
+            }
+          }, 6000);
+        }
+
+        // JALUR IPHONE: iOS NATIVE SHARE SHEET -> LANGSUNG MASUK PHOTOS
         async function executeCurrentIosBatch() {
           const batch = iosBatches[iosBatchCursor];
           if (!batch || !batch.files.length) return;
@@ -1587,44 +1943,47 @@
 
             if (iosBatchCursor < iosBatches.length) {
               const nextBatch = iosBatches[iosBatchCursor];
+              if (saveAllCard) saveAllCard.classList.add('is-awaiting-permission');
               btnDownloadAll.classList.add('is-ready-tap');
+              btnDownloadAllIcon.className = 'ri-gallery-fill';
               btnDownloadAllText.textContent = 'KETUK: SIMPAN ' + nextBatch.label + ' KE PHOTOS';
-              if (saveAllSubText) {
-                saveAllSubText.innerHTML = 'Batch sebelumnya selesai! Ketuk sekali lagi untuk menyimpan <strong>' + nextBatch.label + '</strong>.';
-              }
+              setGuide(true, '<i class="ri-apple-fill"></i><span>LANJUT BATCH BERIKUTNYA:</span>', [
+                'Batch sebelumnya sudah tersimpan di <strong>Photos</strong>!',
+                'Ketuk tombol kuning di atas lalu pilih <strong>Simpan ' + nextBatch.label + '</strong>.'
+              ]);
               return;
             }
 
-            // Semua batch selesai
             iosBatches = [];
             iosBatchCursor = 0;
+            if (saveAllCard) saveAllCard.classList.remove('is-awaiting-permission');
             btnDownloadAll.classList.remove('is-ready-tap');
             btnDownloadAll.classList.add('is-done');
-            btnDownloadAllText.textContent = 'SEMUA FILE SIAP DI PHOTOS!';
-            if (saveAllSubText) {
-              saveAllSubText.innerHTML = 'Cek aplikasi <strong>Foto (Photos)</strong> di iPhone kamu.';
-            }
+            btnDownloadAllIcon.className = 'ri-check-double-fill';
+            btnDownloadAllText.textContent = 'SEMUA FILE TERSIMPAN DI PHOTOS!';
+            setGuide(false, '<i class="ri-checkbox-circle-fill" style="color:#4ade80;"></i><span>SELESAI:</span>', [
+              'Buka aplikasi <strong>Foto (Photos)</strong> di iPhone kamu untuk melihat semua hasil Full HD.',
+              'Ingin menyimpan ulang? Ketuk tombol di atas kapan saja.'
+            ]);
             setTimeout(() => {
               btnDownloadAll.classList.remove('is-done');
+              btnDownloadAllIcon.className = 'ri-download-cloud-2-fill';
               btnDownloadAllText.textContent = 'SIMPAN SEMUA KE PHOTOS (' + PB_ITEMS.length + ' FILE)';
             }, 4500);
           } catch (err) {
             if (err && err.name === 'AbortError') {
-              // User menutup sheet; tetap siapkan tombol agar bisa dicoba lagi tanpa unduh ulang
               btnDownloadAll.classList.add('is-ready-tap');
               return;
             }
             alert('Gagal membuka menu Simpan iPhone. Pastikan dibuka lewat browser Safari.');
             iosBatches = [];
             iosBatchCursor = 0;
-            btnDownloadAll.classList.remove('is-ready-tap');
-            btnDownloadAllText.textContent = 'SIMPAN SEMUA KE PHOTOS (' + PB_ITEMS.length + ' FILE)';
+            setDefaultSaveAllUI();
           }
         }
 
         async function prepareIosShareAll() {
           if (!navigator.canShare) {
-            // Browser iOS ketat (In-App WebView lama) -> arahkan buka di Safari atau unduh satu-satu
             alert('Browser ini membatasi Simpan Semua ke Photos. Buka halaman ini di Safari, atau tekan tombol UNDUH HD di tiap foto.');
             return;
           }
@@ -1632,16 +1991,17 @@
           saveAllBusy = true;
           btnDownloadAll.disabled = true;
           btnDownloadAll.classList.remove('is-done', 'is-ready-tap');
+          btnDownloadAllIcon.className = 'ri-loader-4-line spin-anim';
 
           const total = PB_ITEMS.length;
           let loaded = 0;
           setSaveAllProgress(0, total);
           btnDownloadAllText.textContent = 'MENYIAPKAN FILE HD (0/' + total + ')...';
-          if (saveAllSubText) {
-            saveAllSubText.innerHTML = 'Menyiapkan format <strong>Baseline JPEG Full HD</strong> agar tajam &amp; anti-blur di Photos...';
-          }
+          setGuide(false, '<i class="ri-loader-4-line spin-anim"></i><span>MENYIAPKAN FORMAT ANTI-BLUR IPHONE:</span>', [
+            'Sedang menyiapkan seluruh file <strong>Baseline JPEG &amp; Video Full HD</strong> (' + loaded + '/' + total + ').',
+            'Setelah 100%, tombol kuning akan muncul — tinggal ketuk 1x untuk simpan ke <strong>Photos</strong>.'
+          ]);
 
-          // Unduh paralel maks 3 file agar RAM Safari iOS aman
           const results = new Array(total).fill(null);
           let cursor = 0;
           const workerCount = Math.min(3, total);
@@ -1671,17 +2031,15 @@
 
           if (!validEntries.length) {
             alert('Gagal menyiapkan file. Periksa koneksi internet lalu coba lagi.');
-            btnDownloadAllText.textContent = 'SIMPAN SEMUA KE PHOTOS (' + total + ' FILE)';
+            setDefaultSaveAllUI();
             return;
           }
 
           const allFiles = validEntries.map(v => v.entry.file);
 
-          // Cek apakah iOS mendukung simpan gabungan Foto + Video sekaligus
           if (navigator.canShare({ files: allFiles })) {
-            iosBatches = [{ label: allFiles.length + ' FILE', files: allFiles }];
+            iosBatches = [{ label: allFiles.length + ' ITEM', files: allFiles }];
           } else {
-            // Fallback iOS versi lama: pisahkan Foto dan Video/GIF
             const photoFiles = validEntries.filter(v => v.item.type === 'image').map(v => v.entry.file);
             const motionFiles = validEntries.filter(v => v.item.type !== 'image').map(v => v.entry.file);
             iosBatches = [];
@@ -1701,17 +2059,20 @@
 
           if (!iosBatches.length) {
             alert('Perangkat ini tidak mendukung simpan banyak file sekaligus. Gunakan tombol UNDUH HD di tiap item.');
-            btnDownloadAllText.textContent = 'SIMPAN SEMUA KE PHOTOS (' + total + ' FILE)';
+            setDefaultSaveAllUI();
             return;
           }
 
           iosBatchCursor = 0;
           const firstBatch = iosBatches[0];
+          if (saveAllCard) saveAllCard.classList.add('is-awaiting-permission');
           btnDownloadAll.classList.add('is-ready-tap');
+          btnDownloadAllIcon.className = 'ri-gallery-fill';
           btnDownloadAllText.textContent = 'KETUK: SIMPAN ' + firstBatch.label + ' KE PHOTOS';
-          if (saveAllSubText) {
-            saveAllSubText.innerHTML = 'File siap! Ketuk tombol kuning di atas lalu pilih <strong>Simpan ' + firstBatch.label + '</strong>.';
-          }
+          setGuide(true, '<i class="ri-apple-fill"></i><span>FILE SIAP! 1 LANGKAH LAGI:</span>', [
+            'Ketuk tombol kuning di atas untuk membuka menu Share iPhone.',
+            'Pilih <strong>"Simpan ' + firstBatch.label + ' / Save Images"</strong> agar semua langsung masuk <strong>Photos</strong>!'
+          ]);
         }
 
         if (btnDownloadAll) {
@@ -1724,8 +2085,19 @@
                 prepareIosShareAll();
               }
             } else {
-              runAndroidDesktopDownloadAll();
+              if (androidPhase === 'awaiting_permission') {
+                resumeAndroidDesktopStep2(2);
+              } else {
+                startAndroidDesktopStep1();
+              }
             }
+          });
+        }
+
+        if (btnRetryFromSecond) {
+          btnRetryFromSecond.addEventListener('click', function() {
+            if (saveAllBusy) return;
+            resumeAndroidDesktopStep2(1);
           });
         }
 
