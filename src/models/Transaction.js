@@ -16,6 +16,17 @@ const transactionSchema = new mongoose.Schema(
     order_id: { type: String, required: true, unique: true, index: true },
     parent_order_id: { type: String, default: null, index: true },
     is_addon: { type: Boolean, default: false, index: true },
+
+    // Kunci identitas Event saat sesi berlangsung (agar tema halaman download QR lama tidak berubah saat ganti event)
+    event_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'EventProfile',
+      default: null,
+      index: true,
+    },
+    event_slug: { type: String, default: '' },
+    event_name: { type: String, default: '' },
+
     package_name: { type: String, required: true },
     frame_info: { type: String, default: '' },
 

@@ -2,6 +2,7 @@ const path = require('path');
 const imagekit = require('../config/imagekit');
 const Transaction = require('../models/Transaction');
 const MediaAsset = require('../models/MediaAsset');
+const { getDownloadThemeForTransaction } = require('../services/eventService');
 
 async function getAllowedImageKitMeta() {
   const endpoints = await imagekit.getAllowedUrlEndpoints();
@@ -135,6 +136,92 @@ function replaceExt(filename, newExt) {
   return `${base}.${newExt}`;
 }
 
+function sanitizeFilePrefix(rawSlug, fallback = 'Photobinc') {
+  const clean = String(rawSlug || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 28);
+  if (!clean) return fallback;
+  return clean
+    .split('-')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('-');
+}
+
+// =========================================================================
+// HELPER WARNA & KONTRAS DINAMIS UNTUK HALAMAN DOWNLOAD PER EVENT
+// =========================================================================
+function parseHexRgb(hex, fallbackRgb = [17, 24, 39]) {
+  const raw = String(hex || '').trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return fallbackRgb;
+  return [
+    parseInt(raw.slice(0, 2), 16),
+    parseInt(raw.slice(2, 4), 16),
+    parseInt(raw.slice(4, 6), 16),
+  ];
+}
+
+function rgbaFromHex(hex, alpha, fallbackRgb = [17, 24, 39]) {
+  const [r, g, b] = parseHexRgb(hex, fallbackRgb);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function getRelativeLuminance(hex) {
+  const [r, g, b] = parseHexRgb(hex, [15, 23, 42]).map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function getContrastText(hex) {
+  return getRelativeLuminance(hex) > 0.42 ? '#090d16' : '#ffffff';
+}
+
+function buildDownloadCssTokens(theme) {
+  const bgBase = theme.bg_base || '#090d16';
+  const surfaceColor = theme.surface_color || '#111827';
+  const accent1 = theme.accent_primary || '#ff99c8';
+  const accent2 = theme.accent_secondary || '#90dbf4';
+  const ctaColor = theme.cta_color || '#22c55e';
+  const textMain = theme.text_main || '#f8fafc';
+
+  const isLightBg = getRelativeLuminance(bgBase) > 0.5;
+  const isLightSurface = getRelativeLuminance(surfaceColor) > 0.5;
+
+  return {
+    isLightBg,
+    isLightSurface,
+    bgBase,
+    surfaceSolid: surfaceColor,
+    surfaceRgba: rgbaFromHex(surfaceColor, isLightSurface ? 0.9 : 0.84, [17, 24, 39]),
+    surfaceSoft: isLightSurface ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.06)',
+    border: isLightSurface ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.12)',
+    borderStrong: isLightSurface ? 'rgba(15, 23, 42, 0.24)' : 'rgba(255, 255, 255, 0.2)',
+    textMain,
+    textMuted: isLightSurface ? '#475569' : '#94a3b8',
+    accent1,
+    accent1Soft: rgbaFromHex(accent1, 0.2, [255, 153, 200]),
+    accent1Border: rgbaFromHex(accent1, 0.48, [255, 153, 200]),
+    accent1Text: getContrastText(accent1),
+    accent2,
+    accent2Soft: rgbaFromHex(accent2, 0.2, [144, 219, 244]),
+    ctaColor,
+    ctaShadow: rgbaFromHex(ctaColor, 0.36, [34, 197, 94]),
+    ctaText: getContrastText(ctaColor),
+    glow1: rgbaFromHex(accent1, isLightBg ? 0.26 : 0.22, [255, 153, 200]),
+    glow2: rgbaFromHex(accent2, isLightBg ? 0.24 : 0.18, [144, 219, 244]),
+    saveAllBg: isLightSurface
+      ? `linear-gradient(145deg, ${rgbaFromHex(surfaceColor, 0.96, [255, 255, 255])} 0%, ${rgbaFromHex(accent1, 0.16, [255, 153, 200])} 100%)`
+      : `linear-gradient(145deg, ${rgbaFromHex(surfaceColor, 0.95, [30, 41, 82])} 0%, ${rgbaFromHex(accent1, 0.22, [49, 25, 68])} 100%)`,
+    saveAllBorder: rgbaFromHex(accent1, 0.65, [129, 140, 248]),
+    saveAllGuideBg: isLightSurface ? 'rgba(15, 23, 42, 0.05)' : 'rgba(9, 13, 22, 0.48)',
+    captionBg: isLightSurface ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.05)',
+  };
+}
+
 async function resolveSessionMedia(req) {
   const oid = String(req.query.oid || '').trim();
   const filesEncoded = String(req.query.f || '').trim();
@@ -159,6 +246,21 @@ async function resolveSessionMedia(req) {
     if (trx && trx.all_files) {
       const dbFiles = trx.all_files.split(',').map((s) => s.trim()).filter(Boolean);
       if (dbFiles.length > filenames.length) filenames = dbFiles;
+    }
+  }
+
+  // Jika transaksi add-on tidak menyimpan event_id langsung, warisi dari transaksi induknya
+  if (trx && !trx.event_id && trx.parent_order_id) {
+    const parentTrx = await Transaction.findOne({ order_id: trx.parent_order_id })
+      .select('event_id event_slug event_name')
+      .lean();
+    if (parentTrx && parentTrx.event_id) {
+      trx = {
+        ...trx,
+        event_id: parentTrx.event_id,
+        event_slug: parentTrx.event_slug || '',
+        event_name: parentTrx.event_name || '',
+      };
     }
   }
 
@@ -228,8 +330,12 @@ async function resolveSessionMedia(req) {
   }
 
   const isUploadComplete = urlsRaw.length > 0 && urlsFrame.length > 0;
+  const isAddon = Boolean(trx && (trx.is_addon || (trx.parent_order_id && trx.parent_order_id !== trx.order_id)));
+
   return {
     oid,
+    trx,
+    isAddon,
     filesEncoded,
     filenames: cleanFilenames,
     urlsFrame,
@@ -246,6 +352,14 @@ exports.renderDownloadPage = async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const session = await resolveSessionMedia(req);
+    const eventThemeInfo = await getDownloadThemeForTransaction(session.trx);
+    const dlTheme = eventThemeInfo.theme;
+    const dlTokens = buildDownloadCssTokens(dlTheme);
+
+    const filePrefix = eventThemeInfo.is_event
+      ? sanitizeFilePrefix(eventThemeInfo.event_slug || dlTheme.brand_title, 'Photobinc')
+      : 'Photobinc';
+
     const totalPosts =
       session.urlsFrame.length + session.urlsLive.length + session.urlsGif.length + session.urlsRaw.length;
 
@@ -254,7 +368,7 @@ exports.renderDownloadPage = async (req, res) => {
 
     session.urlsFrame.forEach((item, idx) => {
       const ext = item.ext || 'jpg';
-      const aliasName = `Photobinc-Frame-${nowTs}-${idx + 1}.${ext}`;
+      const aliasName = `${filePrefix}-Frame-${nowTs}-${idx + 1}.${ext}`;
       mediaItems.push({
         id: `frame_${idx}`,
         cat: 'frame',
@@ -273,13 +387,13 @@ exports.renderDownloadPage = async (req, res) => {
         shareUrl: withImageKitIosSafe(item.url, true, false, session.allowedHostnames),
         alias_name: aliasName,
         ios_alias_name: replaceExt(aliasName, 'jpg'),
-        accent: '#facc15',
+        accent: dlTheme.accent_primary || '#facc15',
       });
     });
 
     session.urlsLive.forEach((item, idx) => {
       const ext = item.ext || 'mp4';
-      const aliasName = `Photobinc-Live-${idx + 1}-${nowTs}.${ext}`;
+      const aliasName = `${filePrefix}-Live-${idx + 1}-${nowTs}.${ext}`;
       const mime = resolveMimeType('video', ext);
       mediaItems.push({
         id: `live_${idx}`,
@@ -305,7 +419,7 @@ exports.renderDownloadPage = async (req, res) => {
 
     session.urlsGif.forEach((item, idx) => {
       const ext = item.ext || 'gif';
-      const aliasName = `Photobinc-GIF-${nowTs}-${idx + 1}.${ext}`;
+      const aliasName = `${filePrefix}-GIF-${nowTs}-${idx + 1}.${ext}`;
       mediaItems.push({
         id: `gif_${idx}`,
         cat: 'gif',
@@ -330,7 +444,7 @@ exports.renderDownloadPage = async (req, res) => {
 
     session.urlsRaw.forEach((item, idx) => {
       const ext = item.ext || 'jpg';
-      const aliasName = `Photobinc-RAW-${idx + 1}-${nowTs}.${ext}`;
+      const aliasName = `${filePrefix}-RAW-${idx + 1}-${nowTs}.${ext}`;
       mediaItems.push({
         id: `raw_${idx}`,
         cat: 'raw',
@@ -349,18 +463,18 @@ exports.renderDownloadPage = async (req, res) => {
         shareUrl: withImageKitIosSafe(item.url, true, false, session.allowedHostnames),
         alias_name: aliasName,
         ios_alias_name: replaceExt(aliasName, 'jpg'),
-        accent: '#38bdf8',
+        accent: dlTheme.accent_secondary || '#38bdf8',
       });
     });
 
     const availableCats = [];
-    if (session.urlsFrame.length > 0) availableCats.push({ key: 'frame', label: 'FRAME', count: session.urlsFrame.length, icon: 'ri-image-2-fill', color: '#facc15' });
+    if (session.urlsFrame.length > 0) availableCats.push({ key: 'frame', label: 'FRAME', count: session.urlsFrame.length, icon: 'ri-image-2-fill', color: dlTheme.accent_primary || '#facc15' });
     if (session.urlsLive.length > 0) availableCats.push({ key: 'live', label: 'LIVE', count: session.urlsLive.length, icon: 'ri-movie-2-fill', color: '#c084fc' });
     if (session.urlsGif.length > 0) availableCats.push({ key: 'gif', label: 'GIF', count: session.urlsGif.length, icon: 'ri-sparkling-fill', color: '#f472b6' });
-    if (session.urlsRaw.length > 0) availableCats.push({ key: 'raw', label: 'POSE HD', count: session.urlsRaw.length, icon: 'ri-camera-3-fill', color: '#38bdf8' });
+    if (session.urlsRaw.length > 0) availableCats.push({ key: 'raw', label: 'POSE HD', count: session.urlsRaw.length, icon: 'ri-camera-3-fill', color: dlTheme.accent_secondary || '#38bdf8' });
 
     let liveArUrl = '';
-    if (session.urlsFrame.length > 0 && session.urlsLive.length > 0) {
+    if (dlTheme.show_live_ar_banner !== false && session.urlsFrame.length > 0 && session.urlsLive.length > 0) {
       const qs = new URLSearchParams();
       if (session.oid) qs.set('oid', session.oid);
       if (session.filesEncoded) qs.set('f', session.filesEncoded);
@@ -372,14 +486,23 @@ exports.renderDownloadPage = async (req, res) => {
 
     return res.render('client/download', {
       profileImg:
+        dlTheme.avatar_url ||
         process.env.PROFILE_IMG_URL ||
         'https://photobinc.erafmunj.com/wp-content/uploads/2026/09/Insta_Saver_@photobinc_dp_HD-1.jpg',
       oid: session.oid,
+      isAddon: session.isAddon,
       totalPosts,
       isUploadComplete: session.isUploadComplete,
       liveArUrl,
       mediaItems,
       availableCats,
+      eventMeta: {
+        is_event: Boolean(eventThemeInfo.is_event),
+        event_name: eventThemeInfo.event_name || '',
+        event_slug: eventThemeInfo.event_slug || '',
+      },
+      dlTheme,
+      dlTokens,
     });
   } catch (err) {
     return res.status(500).send(`Terjadi kesalahan memuat galeri: ${err.message}`);

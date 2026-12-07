@@ -21,6 +21,8 @@
     }
     .nav-link:hover { background: #f1f5f9; color: #0f172a; }
     .nav-link.active { background: #0f172a; color: #ffffff; }
+    .nav-link.event-link { background: #f5f3ff; color: #6d28d9; }
+    .nav-link.event-link.active { background: #6d28d9; color: #ffffff; }
     .nav-link.op-link { background: #e0f2fe; color: #0369a1; }
     .nav-link.logout-link { background: #fee2e2; color: #dc2626; }
     .admin-main { max-width: 1320px; margin: 0 auto; padding: 24px 20px 60px; }
@@ -48,6 +50,7 @@
     </a>
     <div class="nav-links">
       <a href="/admin/sales" class="nav-link <%= activeMenu === 'sales' ? 'active' : '' %>"><i class="ri-bar-chart-box-line"></i> Rekap Penjualan</a>
+      <a href="/admin/events" class="nav-link event-link <%= activeMenu === 'events' ? 'active' : '' %>"><i class="ri-sparkling-2-fill"></i> Event Mode</a>
       <a href="/admin/frames" class="nav-link <%= activeMenu === 'frames' ? 'active' : '' %>"><i class="ri-layout-grid-line"></i> Frame & Harga</a>
       <a href="/admin/payment" class="nav-link <%= activeMenu === 'payment' ? 'active' : '' %>"><i class="ri-bank-card-line"></i> Payment</a>
       <a href="/admin/vouchers" class="nav-link <%= activeMenu === 'vouchers' ? 'active' : '' %>"><i class="ri-ticket-2-line"></i> Voucher</a>

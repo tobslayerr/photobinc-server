@@ -1,25 +1,96 @@
 <!DOCTYPE html>
 <html lang="id">
+<%
+  const theme = (typeof dlTheme !== 'undefined' && dlTheme) ? dlTheme : {
+    brand_title: 'PHOTOBINC',
+    brand_subtitle: 'Digital Gallery',
+    avatar_url: profileImg,
+    instagram_handle: '@photobinc',
+    instagram_url: 'https://www.instagram.com/photobinc',
+    hashtag_text: '#Photobinc',
+    footer_note: 'Tag @photobinc di Story kamu!',
+    bg_base: '#090d16',
+    surface_color: '#111827',
+    accent_primary: '#ff99c8',
+    accent_secondary: '#90dbf4',
+    cta_color: '#22c55e',
+    text_main: '#f8fafc',
+    show_live_ar_banner: true,
+    show_instagram_btn: true,
+    custom_welcome_text: '',
+  };
+
+  const tokens = (typeof dlTokens !== 'undefined' && dlTokens) ? dlTokens : {
+    isLightBg: false,
+    isLightSurface: false,
+    bgBase: '#090d16',
+    surfaceSolid: '#111827',
+    surfaceRgba: 'rgba(17, 24, 39, 0.84)',
+    surfaceSoft: 'rgba(255, 255, 255, 0.06)',
+    border: 'rgba(255, 255, 255, 0.12)',
+    borderStrong: 'rgba(255, 255, 255, 0.2)',
+    textMain: '#f8fafc',
+    textMuted: '#94a3b8',
+    accent1: '#ff99c8',
+    accent1Soft: 'rgba(255, 153, 200, 0.2)',
+    accent1Border: 'rgba(255, 153, 200, 0.48)',
+    accent1Text: '#090d16',
+    accent2: '#90dbf4',
+    accent2Soft: 'rgba(144, 219, 244, 0.2)',
+    ctaColor: '#22c55e',
+    ctaShadow: 'rgba(34, 197, 94, 0.36)',
+    ctaText: '#042f2e',
+    glow1: 'rgba(255, 153, 200, 0.22)',
+    glow2: 'rgba(144, 219, 244, 0.18)',
+    saveAllBg: 'linear-gradient(145deg, rgba(30, 41, 82, 0.95) 0%, rgba(49, 25, 68, 0.92) 100%)',
+    saveAllBorder: 'rgba(129, 140, 248, 0.72)',
+    saveAllGuideBg: 'rgba(9, 13, 22, 0.48)',
+    captionBg: 'rgba(255, 255, 255, 0.05)',
+  };
+
+  const brandTitle = theme.brand_title || 'PHOTOBINC';
+  const brandSubtitle = theme.brand_subtitle || 'Digital Gallery';
+  const igHandle = (theme.instagram_handle || '').trim();
+  const igUrl = (theme.instagram_url || '').trim();
+  const showIgBtn = theme.show_instagram_btn !== false && Boolean(igUrl);
+  const hashtagText = (theme.hashtag_text || '').trim();
+  const footerNoteText = (theme.footer_note || '').trim();
+  const customWelcome = (theme.custom_welcome_text || '').trim();
+  const captionHandle = (igHandle ? igHandle.replace(/^@+/, '') : brandTitle.toLowerCase().replace(/\s+/g, ''));
+%>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Galeri Foto — Photobinc</title>
+  <title>Galeri Foto — <%= brandTitle %></title>
   <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet" />
   <script src="https://rawcdn.githack.com/buzzfeed/libgif-js/master/libgif.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Mono:wght@700&display=swap');
 
     :root {
-      --bg-base: #090d16;
-      --surface: rgba(17, 24, 39, 0.82);
-      --surface-solid: #111827;
-      --surface-soft: rgba(255, 255, 255, 0.06);
-      --border: rgba(255, 255, 255, 0.11);
-      --border-strong: rgba(255, 255, 255, 0.18);
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --pink: #ff99c8;
-      --blue: #90dbf4;
+      --bg-base: <%= tokens.bgBase %>;
+      --surface: <%= tokens.surfaceRgba %>;
+      --surface-solid: <%= tokens.surfaceSolid %>;
+      --surface-soft: <%= tokens.surfaceSoft %>;
+      --border: <%= tokens.border %>;
+      --border-strong: <%= tokens.borderStrong %>;
+      --text-main: <%= tokens.textMain %>;
+      --text-muted: <%= tokens.textMuted %>;
+      --pink: <%= tokens.accent1 %>;
+      --pink-soft: <%= tokens.accent1Soft %>;
+      --pink-border: <%= tokens.accent1Border %>;
+      --pink-text: <%= tokens.accent1Text %>;
+      --blue: <%= tokens.accent2 %>;
+      --blue-soft: <%= tokens.accent2Soft %>;
+      --cta: <%= tokens.ctaColor %>;
+      --cta-shadow: <%= tokens.ctaShadow %>;
+      --cta-text: <%= tokens.ctaText %>;
+      --glow-1: <%= tokens.glow1 %>;
+      --glow-2: <%= tokens.glow2 %>;
+      --saveall-bg: <%- tokens.saveAllBg %>;
+      --saveall-border: <%= tokens.saveAllBorder %>;
+      --saveall-guide-bg: <%= tokens.saveAllGuideBg %>;
+      --caption-bg: <%= tokens.captionBg %>;
       --mint: #d0f4de;
       --green: #4ade80;
       --yellow: #facc15;
@@ -42,7 +113,7 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Ambient Studio Background */
+    /* Ambient Studio Background (Otomatis Mengikuti Warna Event) */
     .bg-ambient {
       position: fixed;
       inset: 0;
@@ -53,22 +124,22 @@
     .bg-ambient::before {
       content: '';
       position: absolute;
-      width: 340px;
-      height: 340px;
+      width: 360px;
+      height: 360px;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(255, 153, 200, 0.22) 0%, transparent 70%);
-      top: -110px;
-      left: -100px;
+      background: radial-gradient(circle, var(--glow-1) 0%, transparent 70%);
+      top: -115px;
+      left: -105px;
     }
     .bg-ambient::after {
       content: '';
       position: absolute;
-      width: 360px;
-      height: 360px;
+      width: 380px;
+      height: 380px;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(144, 219, 244, 0.18) 0%, transparent 70%);
-      bottom: -120px;
-      right: -110px;
+      background: radial-gradient(circle, var(--glow-2) 0%, transparent 70%);
+      bottom: -125px;
+      right: -115px;
     }
 
     /* Empty / Loading State */
@@ -110,7 +181,7 @@
       font-size: 21px;
       font-weight: 800;
       letter-spacing: -0.02em;
-      color: #fff;
+      color: var(--text-main);
     }
     .state-card p {
       margin: 0;
@@ -150,7 +221,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
     }
     .neo-brand {
       display: flex;
@@ -162,7 +233,7 @@
       width: 42px;
       height: 42px;
       border-radius: 13px;
-      border: 1.5px solid rgba(255, 153, 200, 0.55);
+      border: 1.5px solid var(--pink-border);
       object-fit: cover;
       flex-shrink: 0;
       background: #1e293b;
@@ -173,16 +244,17 @@
     .neo-brand-title {
       font-size: 14.5px;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-main);
       display: flex;
       align-items: center;
       gap: 7px;
       letter-spacing: 0.02em;
+      flex-wrap: wrap;
     }
     .neo-count-pill {
-      background: rgba(255, 153, 200, 0.18);
+      background: var(--pink-soft);
       color: var(--pink);
-      border: 1px solid rgba(255, 153, 200, 0.4);
+      border: 1px solid var(--pink-border);
       font-family: 'Space Mono', monospace;
       font-size: 9.5px;
       font-weight: 700;
@@ -228,24 +300,46 @@
       transform: scale(0.95);
     }
     .neo-btn-yellow {
-      background: rgba(250, 204, 21, 0.15);
+      background: rgba(250, 204, 21, 0.16);
       border-color: rgba(250, 204, 21, 0.45);
-      color: #fde047;
+      color: <%= tokens.isLightSurface ? '#92400e' : '#fde047' %>;
     }
     .neo-btn-white {
-      background: rgba(255, 255, 255, 0.08);
-      color: #f8fafc;
+      background: var(--surface-soft);
+      color: var(--text-main);
+    }
+
+    /* Custom Welcome Card (Event Mode) */
+    .neo-welcome-card {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--pink-border);
+      border-radius: 15px;
+      padding: 10px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      line-height: 1.45;
+    }
+    .neo-welcome-card i {
+      font-size: 18px;
+      color: var(--pink);
+      flex-shrink: 0;
     }
 
     /* Banner In-App Browser (TikTok / IG / WA / LINE) */
     .neo-inapp-banner {
-      background: rgba(250, 204, 21, 0.12);
-      border: 1px solid rgba(250, 204, 21, 0.45);
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.5);
       border-radius: 14px;
       padding: 9px 12px;
       font-size: 11px;
       font-weight: 600;
-      color: #fef3c7;
+      color: <%= tokens.isLightBg ? '#78350f' : '#fef3c7' %>;
       display: flex;
       align-items: flex-start;
       gap: 8px;
@@ -253,12 +347,12 @@
     }
     .neo-inapp-banner i {
       font-size: 18px;
-      color: var(--yellow);
+      color: #f59e0b;
       flex-shrink: 0;
       margin-top: 1px;
     }
     .neo-inapp-banner strong {
-      color: #fff;
+      color: <%= tokens.isLightBg ? '#451a03' : '#fff' %>;
     }
 
     /* ===================================================================== */
@@ -266,21 +360,20 @@
     /* ===================================================================== */
     .neo-saveall-card {
       position: relative;
-      background: linear-gradient(145deg, rgba(30, 41, 82, 0.95) 0%, rgba(49, 25, 68, 0.92) 100%);
-      border: 2px solid rgba(129, 140, 248, 0.72);
+      background: var(--saveall-bg);
+      border: 2px solid var(--saveall-border);
       border-radius: 20px;
       padding: 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
-      box-shadow:
-        0 14px 34px rgba(0, 0, 0, 0.42),
-        0 0 24px rgba(99, 102, 241, 0.25);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34);
       transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
     }
     .neo-saveall-card.is-awaiting-permission {
       background: linear-gradient(145deg, rgba(66, 42, 10, 0.96) 0%, rgba(42, 27, 8, 0.96) 100%);
       border-color: #facc15;
+      color: #fff;
       box-shadow:
         0 14px 36px rgba(0, 0, 0, 0.5),
         0 0 28px rgba(250, 204, 21, 0.35);
@@ -296,9 +389,9 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      background: rgba(250, 204, 21, 0.2);
-      color: #fde047;
-      border: 1px solid rgba(250, 204, 21, 0.55);
+      background: var(--pink-soft);
+      color: var(--pink);
+      border: 1px solid var(--pink-border);
       font-family: 'Space Mono', monospace;
       font-size: 9.5px;
       font-weight: 700;
@@ -310,8 +403,9 @@
       font-family: 'Space Mono', monospace;
       font-size: 10px;
       font-weight: 700;
-      color: #e0e7ff;
-      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
       padding: 3px 8px;
       border-radius: 99px;
     }
@@ -319,26 +413,31 @@
       margin: 0;
       font-size: 16.5px;
       font-weight: 800;
-      color: #fff;
+      color: var(--text-main);
       letter-spacing: -0.01em;
       line-height: 1.25;
+    }
+    .neo-saveall-card.is-awaiting-permission .neo-saveall-title,
+    .neo-saveall-card.is-awaiting-permission .neo-saveall-breakdown,
+    .neo-saveall-card.is-awaiting-permission .neo-saveall-count {
+      color: #fff;
     }
     .neo-saveall-breakdown {
       font-size: 11.5px;
       font-weight: 600;
-      color: #cbd5e1;
+      color: var(--text-muted);
       line-height: 1.4;
       margin-top: -4px;
     }
     .neo-saveall-breakdown strong {
-      color: #f8fafc;
+      color: var(--text-main);
     }
 
     .neo-saveall-btn {
       position: relative;
       overflow: hidden;
       width: 100%;
-      border: 2px solid rgba(255, 255, 255, 0.28);
+      border: 2px solid rgba(255, 255, 255, 0.25);
       border-radius: 14px;
       padding: 15px 16px;
       font-size: 13.5px;
@@ -351,9 +450,9 @@
       justify-content: center;
       gap: 9px;
       font-family: inherit;
-      background: linear-gradient(135deg, #22c55e 0%, #10b981 55%, #06b6d4 100%);
-      color: #042f2e;
-      box-shadow: 0 10px 26px rgba(16, 185, 129, 0.42);
+      background: var(--cta);
+      color: var(--cta-text);
+      box-shadow: 0 10px 26px var(--cta-shadow);
       transition: transform 0.14s ease, opacity 0.15s ease;
     }
     .neo-saveall-btn::after {
@@ -363,7 +462,7 @@
       left: -75%;
       width: 45%;
       height: 100%;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
       transform: skewX(-22deg);
       animation: ctaShimmer 2.8s ease-in-out infinite;
       pointer-events: none;
@@ -408,21 +507,21 @@
       width: 100%;
       height: 7px;
       border-radius: 99px;
-      background: rgba(255, 255, 255, 0.14);
+      background: var(--surface-soft);
       overflow: hidden;
     }
     .neo-saveall-progress-fill {
       width: 0%;
       height: 100%;
       border-radius: 99px;
-      background: linear-gradient(90deg, #4ade80, #fde047);
+      background: linear-gradient(90deg, var(--cta), var(--pink));
       transition: width 0.25s ease;
     }
 
     /* Kotak Instruksi Langkah Jelas di Dalam Kartu Unduh Semua */
     .neo-saveall-guide {
-      background: rgba(9, 13, 22, 0.48);
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--saveall-guide-bg);
+      border: 1px solid var(--border);
       border-radius: 13px;
       padding: 10px 11px;
       display: flex;
@@ -436,7 +535,7 @@
     .neo-guide-head {
       font-size: 11px;
       font-weight: 800;
-      color: #e0e7ff;
+      color: var(--blue);
       display: flex;
       align-items: center;
       gap: 6px;
@@ -457,15 +556,18 @@
       gap: 7px;
       font-size: 11.5px;
       font-weight: 600;
-      color: #e2e8f0;
+      color: var(--text-main);
       line-height: 1.4;
+    }
+    .neo-saveall-guide.is-alert .neo-guide-step {
+      color: #fef3c7;
     }
     .neo-guide-num {
       width: 18px;
       height: 18px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.16);
-      color: #fff;
+      background: var(--pink-soft);
+      color: var(--pink);
       font-family: 'Space Mono', monospace;
       font-size: 10px;
       font-weight: 700;
@@ -480,7 +582,7 @@
       color: #1c1917;
     }
     .neo-guide-step strong {
-      color: #fff;
+      color: var(--text-main);
     }
     .neo-saveall-guide.is-alert .neo-guide-step strong {
       color: #fef08a;
@@ -493,9 +595,9 @@
       flex-wrap: wrap;
     }
     .neo-saveall-secondary-btn {
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.12);
       color: #fef3c7;
-      border: 1px solid rgba(250, 204, 21, 0.45);
+      border: 1px solid rgba(250, 204, 21, 0.5);
       border-radius: 10px;
       padding: 7px 11px;
       font-size: 11px;
@@ -512,7 +614,7 @@
 
     /* AR Banner */
     .neo-ar-banner {
-      background: linear-gradient(135deg, rgba(74, 222, 128, 0.18) 0%, rgba(56, 189, 248, 0.16) 100%);
+      background: linear-gradient(135deg, rgba(74, 222, 128, 0.18) 0%, var(--blue-soft) 100%);
       border: 1px solid rgba(74, 222, 128, 0.45);
       border-radius: 16px;
       padding: 10px 13px;
@@ -521,7 +623,7 @@
       justify-content: space-between;
       gap: 10px;
       text-decoration: none;
-      color: #fff;
+      color: var(--text-main);
       transition: transform 0.15s ease;
     }
     .neo-ar-banner:active {
@@ -550,13 +652,13 @@
       font-size: 12.5px;
       font-weight: 800;
       line-height: 1.2;
-      color: #ecfdf5;
+      color: var(--text-main);
     }
     .neo-ar-text span {
       display: block;
       font-size: 11px;
       font-weight: 500;
-      color: #cbd5e1;
+      color: var(--text-muted);
       line-height: 1.3;
       margin-top: 2px;
     }
@@ -576,13 +678,13 @@
 
     /* Sync Banner */
     .neo-sync-banner {
-      background: rgba(250, 204, 21, 0.12);
-      border: 1px dashed rgba(250, 204, 21, 0.5);
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px dashed rgba(250, 204, 21, 0.55);
       border-radius: 12px;
       padding: 8px 12px;
       font-size: 11.5px;
       font-weight: 700;
-      color: #fde047;
+      color: <%= tokens.isLightBg ? '#92400e' : '#fde047' %>;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -620,8 +722,8 @@
     }
     .neo-tab {
       flex: 1 0 auto;
-      background: rgba(255, 255, 255, 0.06);
-      color: #cbd5e1;
+      background: var(--surface-soft);
+      color: var(--text-muted);
       border: 1px solid var(--border);
       border-radius: 13px;
       padding: 9px 12px;
@@ -638,11 +740,11 @@
     .neo-tab.is-active {
       color: #090d16;
       border-color: transparent;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
     }
     .neo-tab-badge {
-      background: rgba(255, 255, 255, 0.14);
-      color: #fff;
+      background: var(--surface-soft);
+      color: var(--text-main);
       font-family: 'Space Mono', monospace;
       font-size: 10px;
       padding: 1px 6px;
@@ -650,7 +752,7 @@
     }
     .neo-tab.is-active .neo-tab-badge {
       background: rgba(9, 13, 22, 0.18);
-      color: #090d16;
+      color: inherit;
     }
 
     /* Main Stage Card */
@@ -664,7 +766,7 @@
       display: flex;
       flex-direction: column;
       gap: 11px;
-      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.34);
     }
     .neo-stage-head {
       display: flex;
@@ -674,7 +776,7 @@
     }
     .neo-stage-badge {
       background: var(--pink);
-      color: #090d16;
+      color: var(--pink-text);
       border-radius: 99px;
       padding: 5px 12px;
       font-family: 'Space Mono', monospace;
@@ -692,8 +794,8 @@
       font-family: 'Space Mono', monospace;
       font-size: 11px;
       font-weight: 700;
-      color: #e2e8f0;
-      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      background: var(--surface-soft);
       border: 1px solid var(--border);
       border-radius: 99px;
       padding: 4px 10px;
@@ -701,8 +803,8 @@
     .neo-icon-sq {
       width: 34px;
       height: 34px;
-      background: rgba(255, 255, 255, 0.08);
-      color: #f8fafc;
+      background: var(--surface-soft);
+      color: var(--text-main);
       border: 1px solid var(--border);
       border-radius: 10px;
       display: inline-flex;
@@ -796,27 +898,27 @@
       display: flex;
       align-items: center;
       gap: 7px;
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--surface-soft);
       border: 1px solid var(--border);
       border-radius: 11px;
       padding: 4px 10px 4px 4px;
       cursor: pointer;
       font-size: 11px;
       font-weight: 700;
-      color: #cbd5e1;
+      color: var(--text-muted);
       font-family: inherit;
       transition: all 0.16s ease;
     }
     .neo-thumb-item.is-selected {
-      background: rgba(144, 219, 244, 0.2);
+      background: var(--blue-soft);
       border-color: var(--blue);
-      color: #fff;
+      color: var(--text-main);
     }
     .neo-thumb-preview {
       width: 30px;
       height: 30px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      border: 1px solid var(--border);
       object-fit: cover;
       background: #0f172a;
       display: flex;
@@ -828,17 +930,17 @@
 
     /* Caption Bar */
     .neo-caption-bar {
-      background: rgba(255, 255, 255, 0.045);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--caption-bg);
+      border: 1px solid var(--border);
       border-radius: 12px;
       padding: 9px 12px;
       font-size: 12px;
       font-weight: 500;
-      color: #cbd5e1;
+      color: var(--text-muted);
       line-height: 1.45;
     }
     .neo-caption-bar strong {
-      color: #fff;
+      color: var(--text-main);
       font-weight: 800;
       margin-right: 4px;
     }
@@ -871,9 +973,9 @@
       transform: scale(0.96);
     }
     .neo-act-dl {
-      background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
-      color: #052e16;
-      box-shadow: 0 8px 20px rgba(34, 197, 94, 0.3);
+      background: var(--cta);
+      color: var(--cta-text);
+      box-shadow: 0 8px 20px var(--cta-shadow);
     }
     .neo-act-ready {
       background: linear-gradient(135deg, #facc15 0%, #f59e0b 100%) !important;
@@ -886,24 +988,24 @@
       color: #1c1917;
     }
     .neo-act-ig {
-      background: linear-gradient(135deg, #f472b6 0%, #ec4899 100%);
-      color: #fff;
+      background: var(--pink);
+      color: var(--pink-text);
     }
     .neo-act-tt {
-      background: rgba(255, 255, 255, 0.1);
+      background: var(--surface-soft);
       border: 1px solid var(--border-strong);
-      color: #f8fafc;
+      color: var(--text-main);
     }
 
     /* Tip khusus iPhone */
     .neo-ios-tip {
-      background: rgba(255, 255, 255, 0.045);
-      border: 1px dashed rgba(255, 255, 255, 0.18);
+      background: var(--caption-bg);
+      border: 1px dashed var(--border-strong);
       border-radius: 11px;
       padding: 8px 10px;
       font-size: 10.5px;
       font-weight: 600;
-      color: #cbd5e1;
+      color: var(--text-muted);
       display: flex;
       align-items: center;
       gap: 7px;
@@ -911,11 +1013,11 @@
     }
     .neo-ios-tip i {
       font-size: 15px;
-      color: #fff;
+      color: var(--text-main);
       flex-shrink: 0;
     }
     .neo-ios-tip strong {
-      color: #fff;
+      color: var(--text-main);
     }
 
     /* Footer */
@@ -929,6 +1031,7 @@
       align-items: center;
       justify-content: center;
       gap: 5px;
+      flex-wrap: wrap;
     }
     .neo-footer-note strong {
       color: var(--pink);
@@ -1054,17 +1157,25 @@
     <div id="pb-neo-app" data-total-posts="<%= totalPosts %>">
       <div class="neo-shell">
 
-        <!-- TOP BRAND BAR -->
+        <!-- TOP BRAND BAR (DINAMIS PER EVENT) -->
         <div class="neo-topbar">
           <div class="neo-brand">
-            <img src="<%= profileImg %>" alt="Photobinc" class="neo-avatar" />
+            <img src="<%= profileImg %>" alt="<%= brandTitle %>" class="neo-avatar" />
             <div class="neo-brand-info">
               <div class="neo-brand-title">
-                PHOTOBINC
+                <%= brandTitle %>
                 <span class="neo-count-pill"><%= totalPosts %> FILE</span>
               </div>
               <div class="neo-brand-sub">
-                Digital Gallery &bull; <a href="https://www.instagram.com/photobinc" target="_blank" rel="noopener">@photobinc</a>
+                <%= brandSubtitle %>
+                <% if (igHandle) { %>
+                  &bull;
+                  <% if (igUrl) { %>
+                    <a href="<%= igUrl %>" target="_blank" rel="noopener"><%= igHandle %></a>
+                  <% } else { %>
+                    <span><%= igHandle %></span>
+                  <% } %>
+                <% } %>
               </div>
             </div>
           </div>
@@ -1072,11 +1183,21 @@
             <button type="button" id="btn-copy-link" class="neo-mini-btn neo-btn-yellow" title="Salin Link Galeri">
               <i class="ri-links-line"></i> <span>SALIN</span>
             </button>
-            <a href="https://www.instagram.com/photobinc" target="_blank" rel="noopener" class="neo-mini-btn neo-btn-white" title="Instagram Photobinc">
-              <i class="ri-instagram-line"></i> <span>IG</span>
-            </a>
+            <% if (showIgBtn) { %>
+              <a href="<%= igUrl %>" target="_blank" rel="noopener" class="neo-mini-btn neo-btn-white" title="Instagram">
+                <i class="ri-instagram-line"></i> <span>IG</span>
+              </a>
+            <% } %>
           </div>
         </div>
+
+        <!-- PESAN SAMBUTAN KHUSUS EVENT (OPSIONAL DARI CMS) -->
+        <% if (customWelcome) { %>
+          <div class="neo-welcome-card">
+            <i class="ri-sparkling-2-fill"></i>
+            <span><%= customWelcome %></span>
+          </div>
+        <% } %>
 
         <!-- BANNER IN-APP BROWSER (TIKTOK / IG / WA / LINE) -->
         <div id="inapp-browser-banner" class="neo-inapp-banner" style="display:none;">
@@ -1124,7 +1245,7 @@
           </div>
         </div>
 
-        <!-- LIVE PHOTO AR BANNER -->
+        <!-- LIVE PHOTO AR BANNER (DIKONTROL TOGGLE EVENT CMS) -->
         <% if (liveArUrl) { %>
           <a href="<%= liveArUrl %>" class="neo-ar-banner">
             <div class="neo-ar-left">
@@ -1219,10 +1340,14 @@
           </div>
         </div>
 
-        <!-- FOOTER -->
+        <!-- FOOTER (DINAMIS PER EVENT) -->
         <div class="neo-footer-note">
-          <i class="ri-verified-badge-fill" style="color: #4ade80;"></i>
-          <span>#Photobinc &bull; Tag <strong>@photobinc</strong> di Story kamu!</span>
+          <i class="ri-verified-badge-fill" style="color: var(--cta);"></i>
+          <span>
+            <% if (hashtagText) { %><strong><%= hashtagText %></strong><% } %>
+            <% if (hashtagText && footerNoteText) { %> &bull; <% } %>
+            <%= footerNoteText %>
+          </span>
         </div>
       </div>
     </div>
@@ -1236,8 +1361,23 @@
 
     <script>
       (function() {
-        const RAW_PB_ITEMS = <%- JSON.stringify(mediaItems).replace(/</g, '\\u003c') %>;
-        const SERVER_CATS  = <%- JSON.stringify(availableCats).replace(/</g, '\\u003c') %>;
+        const RAW_PB_ITEMS    = <%- JSON.stringify(mediaItems).replace(/</g, '\\u003c') %>;
+        const SERVER_CATS     = <%- JSON.stringify(availableCats).replace(/</g, '\\u003c') %>;
+        const DL_BRAND_TITLE  = <%- JSON.stringify(brandTitle).replace(/</g, '\\u003c') %>;
+        const DL_CAPTION_USER = <%- JSON.stringify(captionHandle).replace(/</g, '\\u003c') %>;
+        const DL_ACCENT_1     = <%- JSON.stringify(tokens.accent1).replace(/</g, '\\u003c') %>;
+        const DL_ACCENT_2     = <%- JSON.stringify(tokens.accent2).replace(/</g, '\\u003c') %>;
+        const DL_SURFACE_SOFT = <%- JSON.stringify(tokens.surfaceSoft).replace(/</g, '\\u003c') %>;
+
+        function getContrastHex(hex) {
+          const clean = String(hex || '').replace('#', '');
+          if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#090d16';
+          const r = parseInt(clean.slice(0, 2), 16) / 255;
+          const g = parseInt(clean.slice(2, 4), 16) / 255;
+          const b = parseInt(clean.slice(4, 6), 16) / 255;
+          const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          return lum > 0.45 ? '#090d16' : '#ffffff';
+        }
 
         // Deteksi OS & In-App Browser (TikTok, IG, WA, LINE, FB)
         const ua = navigator.userAgent || '';
@@ -1264,7 +1404,7 @@
             if (clone.cat !== 'raw') {
               clone.cat = 'raw';
               clone.badge = 'POSE HD #' + rawCounter;
-              clone.accent = '#90dbf4';
+              clone.accent = DL_ACCENT_2 || '#90dbf4';
               clone.thumbLabel = 'Pose #' + rawCounter;
               clone.caption = 'Foto Pose HD satuan #' + rawCounter + ' siap diunduh resolusi penuh!';
             }
@@ -1273,18 +1413,18 @@
         });
 
         const CAT_META = {
-          frame: { label: 'Frame',      icon: 'ri-image-2-fill',  color: '#facc15' },
+          frame: { label: 'Frame',      icon: 'ri-image-2-fill',  color: DL_ACCENT_1 || '#facc15' },
           live:  { label: 'Live Photo', icon: 'ri-movie-2-fill',  color: '#c084fc' },
           video: { label: 'Live Video', icon: 'ri-movie-2-fill',  color: '#c084fc' },
           gif:   { label: 'GIF',        icon: 'ri-sparkling-fill', color: '#f472b6' },
-          raw:   { label: 'Pose HD',    icon: 'ri-camera-3-fill', color: '#38bdf8' },
+          raw:   { label: 'Pose HD',    icon: 'ri-camera-3-fill', color: DL_ACCENT_2 || '#38bdf8' },
         };
         SERVER_CATS.forEach((c) => {
           if (c && c.key) {
             CAT_META[c.key] = {
               label: c.label || (CAT_META[c.key] && CAT_META[c.key].label) || c.key,
               icon:  c.icon  || (CAT_META[c.key] && CAT_META[c.key].icon)  || 'ri-image-line',
-              color: c.color || (CAT_META[c.key] && CAT_META[c.key].color) || '#90dbf4',
+              color: c.color || (CAT_META[c.key] && CAT_META[c.key].color) || DL_ACCENT_2,
             };
           }
         });
@@ -1386,7 +1526,7 @@
               btnDownloadAllText.textContent = 'SIMPAN SEMUA KE PHOTOS (' + PB_ITEMS.length + ' FILE)';
             }
             setGuide(false, '<i class="ri-apple-fill"></i><span>CARA SIMPAN SEMUA DI IPHONE:</span>', [
-              'Ketuk tombol hijau di atas, lalu tunggu file <strong>Full HD</strong> selesai disiapkan.',
+              'Ketuk tombol utama di atas, lalu tunggu file <strong>Full HD</strong> selesai disiapkan.',
               'Ketuk tombol kuning lalu pilih <strong>"Simpan ' + PB_ITEMS.length + ' Item"</strong> agar langsung masuk ke <strong>Photos</strong> (tajam &amp; anti-blur).'
             ]);
           } else {
@@ -1395,12 +1535,12 @@
             }
             if (PB_ITEMS.length > 2) {
               setGuide(false, '<i class="ri-information-fill"></i><span>CARA UNDUH SEMUA (2 LANGKAH MUDAH):</span>', [
-                'Ketuk tombol hijau di atas &rarr; jika muncul pop-up browser <strong>"Unduh beberapa file"</strong>, pilih <strong>IZINKAN / ALLOW</strong>.',
+                'Ketuk tombol utama di atas &rarr; jika muncul pop-up browser <strong>"Unduh beberapa file"</strong>, pilih <strong>IZINKAN / ALLOW</strong>.',
                 'Setelah klik Izinkan, ketuk tombol kuning <strong>LANJUTKAN</strong> &rarr; semua foto &amp; video otomatis masuk ke <strong>Galeri</strong>.'
               ]);
             } else {
               setGuide(false, '<i class="ri-information-fill"></i><span>CARA UNDUH SEMUA:</span>', [
-                'Ketuk tombol hijau di atas &rarr; jika muncul pop-up <strong>"Unduh beberapa file"</strong>, pilih <strong>IZINKAN / ALLOW</strong>.',
+                'Ketuk tombol utama di atas &rarr; jika muncul pop-up <strong>"Unduh beberapa file"</strong>, pilih <strong>IZINKAN / ALLOW</strong>.',
                 'Semua file langsung diunduh browser dan otomatis muncul di <strong>Galeri HP</strong>.'
               ]);
             }
@@ -1452,7 +1592,6 @@
           return item.alias_name || 'photobinc-media.jpg';
         }
 
-        // URL tanpa attachment khusus untuk fetch() ke iOS Share Sheet & Lightbox (anti-blur iOS Photos)
         function getShareFetchUrl(item) {
           if (!item) return '';
           if (item.type === 'image') {
@@ -1481,7 +1620,6 @@
           return 'image/jpeg';
         }
 
-        // Ambil File ke RAM HANYA saat user klik Share / Simpan Semua (iOS Share Sheet)
         async function fetchFileForShare(item) {
           if (preparedFileCache.has(item.id)) {
             return preparedFileCache.get(item.id);
@@ -1519,7 +1657,7 @@
         if (allCatKeys.length > 0) {
           tabsWrap.innerHTML = '';
           allCatKeys.forEach((key, idx) => {
-            const meta = CAT_META[key] || { label: key.toUpperCase(), icon: 'ri-image-line', color: '#90dbf4' };
+            const meta = CAT_META[key] || { label: key.toUpperCase(), icon: 'ri-image-line', color: DL_ACCENT_2 };
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'neo-tab' + (idx === 0 ? ' is-active' : '');
@@ -1609,11 +1747,17 @@
           const item = getCurrentItem();
           if (!item) return;
 
-          const metaColor = (CAT_META[item.cat] && CAT_META[item.cat].color) || item.accent || '#ff99c8';
+          const metaColor = (CAT_META[item.cat] && CAT_META[item.cat].color) || item.accent || DL_ACCENT_1;
           stageBadge.innerText = item.badge;
           stageBadge.style.background = metaColor;
+          stageBadge.style.color = getContrastHex(metaColor);
           stageCount.innerText = (activeIdx + 1) + ' / ' + filtered.length;
-          captionBar.innerHTML = '<strong>photobinc</strong> ' + (item.caption || '');
+
+          captionBar.innerHTML = '';
+          const strongUser = document.createElement('strong');
+          strongUser.textContent = DL_CAPTION_USER;
+          captionBar.appendChild(strongUser);
+          captionBar.appendChild(document.createTextNode(' ' + (item.caption || '')));
 
           resetActionButtonsForItem(item);
 
@@ -1661,8 +1805,10 @@
           activeIdx = 0;
           tabsWrap.querySelectorAll('.neo-tab').forEach(btn => {
             const isMatch = btn.dataset.cat === catKey;
+            const c = btn.dataset.color || DL_ACCENT_1;
             btn.classList.toggle('is-active', isMatch);
-            btn.style.background = isMatch ? (btn.dataset.color || '#ff99c8') : 'rgba(255, 255, 255, 0.06)';
+            btn.style.background = isMatch ? c : DL_SURFACE_SOFT;
+            btn.style.color = isMatch ? getContrastHex(c) : '';
           });
           renderStage();
         }
@@ -1700,7 +1846,6 @@
           renderStage();
         });
 
-        // Lightbox: langsung tampilkan versi Baseline JPEG tajam di iOS (tanpa beban blob RAM)
         function closeLightbox() {
           lbContent.innerHTML = '';
           lightbox.style.display = 'none';
@@ -1747,7 +1892,7 @@
             btn.innerHTML = '<i class="ri-check-fill"></i> <span>DISALIN!</span>';
             btn.style.background = 'rgba(74, 222, 128, 0.25)';
             btn.style.borderColor = '#4ade80';
-            btn.style.color = '#86efac';
+            btn.style.color = '#16a34a';
             setTimeout(() => {
               btn.innerHTML = orig;
               btn.style.background = '';
@@ -1809,7 +1954,6 @@
           btnDownloadAll.classList.remove('is-done', 'is-ready-tap');
           if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
 
-          // Jika cuma 1 file, langsung unduh tanpa jeda
           if (total === 1) {
             setSaveAllProgress(1, 1);
             triggerNativeBrowserDownload(PB_ITEMS[0]);
@@ -1823,14 +1967,12 @@
           triggerNativeBrowserDownload(PB_ITEMS[0]);
           setSaveAllProgress(1, total);
 
-          // Beri jeda 800ms sebelum memicu File #2 agar Chrome memunculkan dialog izin "Allow multiple files" dengan bersih
           await new Promise(r => setTimeout(r, 800));
 
           btnDownloadAllText.textContent = 'MEMINTA IZIN BROWSER (2/' + total + ')...';
           triggerNativeBrowserDownload(PB_ITEMS[1]);
           setSaveAllProgress(2, total);
 
-          // Jika hanya ada 2 file, cukup tampilkan pesan klik Izinkan + tombol cadangan file ke-2
           if (total === 2) {
             saveAllBusy = false;
             androidPhase = 'idle';
@@ -1849,7 +1991,7 @@
             return;
           }
 
-          // LEBIH DARI 2 FILE -> JEDA! Beri waktu seluasnya bagi user menekan "Izinkan / Allow"
+          // LEBIH DARI 2 FILE -> JEDA agar user sempat klik "Izinkan / Allow"
           await new Promise(r => setTimeout(r, 400));
           const remaining = total - 2;
           saveAllBusy = false;
@@ -1998,7 +2140,7 @@
           setSaveAllProgress(0, total);
           btnDownloadAllText.textContent = 'MENYIAPKAN FILE HD (0/' + total + ')...';
           setGuide(false, '<i class="ri-loader-4-line spin-anim"></i><span>MENYIAPKAN FORMAT ANTI-BLUR IPHONE:</span>', [
-            'Sedang menyiapkan seluruh file <strong>Baseline JPEG &amp; Video Full HD</strong> (' + loaded + '/' + total + ').',
+            'Sedang menyiapkan seluruh file <strong>Baseline JPEG &amp; Video Full HD</strong> (0/' + total + ').',
             'Setelah 100%, tombol kuning akan muncul — tinggal ketuk 1x untuk simpan ke <strong>Photos</strong>.'
           ]);
 
@@ -2210,8 +2352,8 @@
               await navigator.share({ files: [entry.file] });
             } else if (navigator.share) {
               await navigator.share({
-                title: 'Photobinc Moment',
-                text: 'Cek hasil foto seruku di Photobinc!',
+                title: DL_BRAND_TITLE + ' Moment',
+                text: 'Cek hasil foto seruku di ' + DL_BRAND_TITLE + '!',
                 url: getShareFetchUrl(item)
               });
             } else {

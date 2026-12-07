@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const { requireAuth } = require('../middlewares/auth');
 const ctrl = require('../controllers/adminController');
+const eventCtrl = require('../controllers/eventAdminController');
 
 const router = express.Router();
 const uploadJson = multer({
@@ -18,6 +19,14 @@ router.get('/', (req, res) => res.redirect('/admin/sales'));
 router.get('/sales', ctrl.getSalesPage);
 router.get('/sales/export-excel', ctrl.exportSalesExcel);
 router.delete('/sales/:orderId', ctrl.deleteInvoice);
+
+// Event Mode CMS (Custom Event, HomeScreen, Moodboard Tablet, Filter Frame, & Branding Download)
+router.get('/events', eventCtrl.getEventsPage);
+router.post('/events/save', eventCtrl.saveEventProfile);
+router.post('/events/deactivate', eventCtrl.deactivateAllEvents);
+router.post('/events/:id/activate', eventCtrl.activateEventProfile);
+router.post('/events/:id/duplicate', eventCtrl.duplicateEventProfile);
+router.delete('/events/:id', eventCtrl.deleteEventProfile);
 
 // Frames, Harga & Visual Editor + Drag & Drop Reorder + Import/Export JSON WordPress
 router.get('/frames', ctrl.getFramesPage);

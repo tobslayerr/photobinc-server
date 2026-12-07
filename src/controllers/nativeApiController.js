@@ -17,6 +17,12 @@ const {
   uploadBufferToImageKit,
 } = require('../services/mediaService');
 const { createSnapTransaction, checkMidtransStatus } = require('../services/midtransService');
+const {
+  getActiveEvent,
+  resolveEffectiveConfig,
+  isPackageAllowedForEvent,
+  filterFramesForEvent,
+} = require('../services/eventService');
 
 const BULAN_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const MAX_STRIP_SLOTS = (Frame.LIMITS && Frame.LIMITS.strip) || 18;
@@ -31,10 +37,11 @@ function toNum(val, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function clampPrintQty(val, fallback = 1) {
+function clampPrintQty(val, fallback = 1, maxCap = MAX_PRINT_QTY) {
+  const safeMax = Math.min(MAX_PRINT_QTY, Math.max(MIN_PRINT_QTY, Math.floor(Number(maxCap)) || MAX_PRINT_QTY));
   const n = Math.floor(Number(val));
-  if (!Number.isFinite(n) || n < MIN_PRINT_QTY) return fallback;
-  return Math.min(MAX_PRINT_QTY, n);
+  if (!Number.isFinite(n) || n < MIN_PRINT_QTY) return Math.min(safeMax, fallback);
+  return Math.min(safeMax, n);
 }
 
 function parseBoolFlag(val) {
@@ -125,12 +132,14 @@ function getBaseUrl(req) {
   return `${proto}://${req.get('host')}`;
 }
 
-// 1. GET /wp-json/photobooth/v1/config
+// 1. GET /wp-json/photobooth/v1/config (Terintegrasi Event Mode CMS)
 exports.getConfig = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     const setting = await Setting.getGlobal();
-    const isFreeMode = setting.free_mode === 'yes';
+    const activeEvent = await getActiveEvent(setting);
+    const effective = resolveEffectiveConfig(setting, activeEvent);
+    const isFreeMode = effective.isFreeMode;
 
     const sessionPool = await imagekit.getSessionAccountPool(setting);
     const activeStorage = sessionPool[0] || imagekit.getPrimaryAccount();
@@ -140,22 +149,25 @@ exports.getConfig = async (req, res) => {
       data: {
         timer: setting.timer,
         prices: {
-          strip: isFreeMode ? 0 : setting.price_strip,
-          news: isFreeMode ? 0 : setting.price_news,
-          strip_promo: isFreeMode ? 0 : setting.price_strip_promo,
+          strip: isFreeMode ? 0 : effective.prices.strip,
+          news: isFreeMode ? 0 : effective.prices.news,
+          strip_promo: isFreeMode ? 0 : effective.prices.strip_promo,
         },
+        addon_strip_price: isFreeMode ? 0 : effective.prices.addon_strip,
+        addon_news_price: isFreeMode ? 0 : effective.prices.addon_news,
         payment: {
           environment: setting.environment,
           client_key: setting.midtrans_client_key,
           use_midtrans: isFreeMode ? 'no' : setting.use_midtrans,
           free_mode: isFreeMode,
-          manual_qris_url: setting.manual_qris_url,
-          qris_url: setting.manual_qris_url,
+          manual_qris_url: effective.qrisUrl,
+          qris_url: effective.qrisUrl,
         },
         voucher_config: {
           expiry_iso: setting.global_voucher_expiry_iso,
           expiry_ts: setting.global_voucher_expiry_ts,
           expiry_label: setting.global_voucher_expiry_label,
+          allow_vouchers: effective.allowVouchers,
         },
         auto_print: {
           enabled: Boolean(setting.auto_print_enabled),
@@ -173,6 +185,8 @@ exports.getConfig = async (req, res) => {
           failover_enabled: sessionPool.length > 1,
           pool_count: sessionPool.length,
         },
+        // Payload lengkap Event Mode CMS untuk HomeScreen, Moodboard Tablet, & Filter Paket
+        event: effective.eventPayload,
       },
     });
   } catch (err) {
@@ -180,11 +194,12 @@ exports.getConfig = async (req, res) => {
   }
 };
 
-// 2. GET /wp-json/photobooth/v1/frames (18 Strip & 4 News, Float Coordinates, Anti-Cache)
+// 2. GET /wp-json/photobooth/v1/frames (Terfilter Otomatis oleh Event Aktif)
 exports.getFrames = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    const [stripDocs, newsDocs] = await Promise.all([
+    const [setting, rawStripDocs, rawNewsDocs] = await Promise.all([
+      Setting.getGlobal(),
       Frame.find({
         type: 'strip',
         original_id: { $gte: 1, $lte: MAX_STRIP_SLOTS },
@@ -202,6 +217,9 @@ exports.getFrames = async (req, res) => {
         .sort({ order: 1, original_id: 1 })
         .lean(),
     ]);
+
+    const activeEvent = await getActiveEvent(setting);
+    const { stripDocs, newsDocs } = filterFramesForEvent(rawStripDocs, rawNewsDocs, activeEvent);
 
     const strip = stripDocs.map((f) => ({
       original_id: f.original_id,
@@ -249,11 +267,20 @@ exports.validateVoucher = async (req, res) => {
     const nowUnix = clientTs > 1700000000 ? clientTs : Math.floor(Date.now() / 1000);
 
     const setting = await Setting.getGlobal();
+    const activeEvent = await getActiveEvent(setting);
+    const effective = resolveEffectiveConfig(setting, activeEvent);
 
-    // Jika Mode Gratis aktif, langsung lolos tanpa memakai kuota voucher
-    if (setting.free_mode === 'yes') {
+    if (!isPackageAllowedForEvent(rawPkg, effective.allowedPackages)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Paket yang dipilih tidak tersedia pada event aktif saat ini.',
+      });
+    }
+
+    // Jika Mode Gratis aktif (baik global maupun dari Event Mode), langsung lolos tanpa memakai kuota voucher
+    if (effective.isFreeMode) {
       const isNews = rawPkg === 'news' || rawPkg === 'newspaper';
-      const origPrice = isNews ? setting.price_news : setting.price_strip;
+      const origPrice = isNews ? effective.prices.news : effective.prices.strip;
       return res.json({
         success: true,
         data: {
@@ -267,6 +294,13 @@ exports.validateVoucher = async (req, res) => {
           final_price: 0,
           message: 'Mode Gratis sedang aktif! Langsung masuk ke sesi foto tanpa membayar.',
         },
+      });
+    }
+
+    if (!effective.allowVouchers) {
+      return res.status(400).json({
+        success: false,
+        message: 'Penggunaan kode voucher dinonaktifkan untuk event ini.',
       });
     }
 
@@ -296,7 +330,7 @@ exports.validateVoucher = async (req, res) => {
     }
 
     const isNews = rawPkg === 'news' || rawPkg === 'newspaper';
-    const originalPrice = isNews ? setting.price_news : setting.price_strip;
+    const originalPrice = isNews ? effective.prices.news : effective.prices.strip;
     const discountEligible = isNews ? voucher.amount_news : voucher.amount_strip;
 
     let discount = 0;
@@ -343,14 +377,31 @@ exports.validateVoucher = async (req, res) => {
 exports.createTransaction = async (req, res) => {
   try {
     const setting = await Setting.getGlobal();
-    const isFreeMode = setting.free_mode === 'yes';
+    const activeEvent = await getActiveEvent(setting);
+    const effective = resolveEffectiveConfig(setting, activeEvent);
+    const isFreeMode = effective.isFreeMode;
+
     const rawPkg = String(req.body.package || 'strip').toLowerCase().trim();
     const voucherCode = String(req.body.voucher_code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
 
-    const printQty = clampPrintQty(req.body.print_qty ?? req.body.qty, 1);
+    const printQty = clampPrintQty(req.body.print_qty ?? req.body.qty, 1, effective.maxPrintQty);
     const isAddon = parseBoolFlag(req.body.is_addon);
     const parentOrderId = req.body.parent_order_id ? String(req.body.parent_order_id).trim() : null;
     const frameInfo = String(req.body.frame_info || '').trim();
+
+    if (!isPackageAllowedForEvent(rawPkg, effective.allowedPackages)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Paket yang dipilih tidak tersedia pada event aktif saat ini.',
+      });
+    }
+
+    if (isAddon && !effective.allowAddonReprint) {
+      return res.status(400).json({
+        success: false,
+        message: 'Fitur cetak tambahan dinonaktifkan pada event ini.',
+      });
+    }
 
     const clientTs = parseInt(req.body.client_timestamp, 10);
     const nowUnix = clientTs > 1700000000 ? clientTs : Math.floor(Date.now() / 1000);
@@ -360,16 +411,16 @@ exports.createTransaction = async (req, res) => {
       : formatWibSql(nowUnix);
 
     let packageType = 'strip';
-    let unitPrice = toNum(setting.price_strip, 15000);
+    let unitPrice = isAddon ? effective.prices.addon_strip : effective.prices.strip;
     let chosenPackageLabel = 'Classic Strip';
 
     if (rawPkg === 'news' || rawPkg === 'newspaper') {
       packageType = 'news';
-      unitPrice = toNum(setting.price_news, 20000);
+      unitPrice = isAddon ? effective.prices.addon_news : effective.prices.news;
       chosenPackageLabel = 'Newspaper';
     } else if (rawPkg === 'strip_promo') {
       packageType = 'strip_promo';
-      unitPrice = toNum(setting.price_strip_promo, 15000);
+      unitPrice = isAddon ? effective.prices.addon_strip : effective.prices.strip_promo;
       chosenPackageLabel = 'Photostrip Promo';
     }
 
@@ -387,6 +438,13 @@ exports.createTransaction = async (req, res) => {
       isFree = true;
       appliedVoucherType = 'free_mode';
     } else if (voucherCode && !isAddon) {
+      if (!effective.allowVouchers) {
+        return res.status(400).json({
+          success: false,
+          message: 'Kode voucher tidak berlaku pada event ini.',
+        });
+      }
+
       if (packageType === 'strip_promo') {
         return res.status(400).json({
           success: false,
@@ -469,6 +527,9 @@ exports.createTransaction = async (req, res) => {
       order_id: orderId,
       parent_order_id: parentOrderId,
       is_addon: isAddon,
+      event_id: activeEvent ? activeEvent._id : null,
+      event_slug: activeEvent ? activeEvent.slug : '',
+      event_name: activeEvent ? activeEvent.name : '',
       package_name: dbPackageName,
       frame_info: frameInfo,
       unit_price: isFreeMode ? 0 : unitPrice,
@@ -528,7 +589,7 @@ exports.createTransaction = async (req, res) => {
       data: {
         is_manual: true,
         free_mode: isFreeMode,
-        qris_url: isFreeMode ? '' : setting.manual_qris_url,
+        qris_url: isFreeMode ? '' : effective.qrisUrl,
         order_id: orderId,
         parent_order_id: parentOrderId,
         is_addon: isAddon,
@@ -720,7 +781,7 @@ exports.uploadMediaFallback = async (req, res) => {
   }
 };
 
-// 7. POST /wp-json/photobooth/v1/session/finalize (Sekaligus mendaftarkan ke antrean Auto-Print & Gerbang QR)
+// 7. POST /wp-json/photobooth/v1/session/finalize (Sekaligus mendaftarkan ke antrean Auto-Print, Gerbang QR, & Kunci Event)
 exports.finalizeSession = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -750,6 +811,9 @@ exports.finalizeSession = async (req, res) => {
       Setting.getGlobal(),
       Transaction.findOne({ order_id: orderId }),
     ]);
+
+    const activeEvent = await getActiveEvent(setting);
+    const effective = resolveEffectiveConfig(setting, activeEvent);
 
     const assetMap = new Map(assetDocs.map((a) => [a.filename, a]));
 
@@ -797,7 +861,8 @@ exports.finalizeSession = async (req, res) => {
 
     const resolvedQty = clampPrintQty(
       req.body.print_qty ?? req.body.qty ?? existingOrder?.print_qty,
-      1
+      1,
+      effective.maxPrintQty
     );
 
     // Tentukan status antrean Auto-Print & apakah QR ditahan sampai printer mencetak
@@ -827,6 +892,11 @@ exports.finalizeSession = async (req, res) => {
     if (existingOrder) {
       existingOrder.parent_order_id = parentOrderId || existingOrder.parent_order_id;
       existingOrder.is_addon = Boolean(isAddon || existingOrder.is_addon);
+      if (!existingOrder.event_id && activeEvent) {
+        existingOrder.event_id = activeEvent._id;
+        existingOrder.event_slug = activeEvent.slug || '';
+        existingOrder.event_name = activeEvent.name || '';
+      }
       existingOrder.frame_info = frameInfo || existingOrder.frame_info;
       existingOrder.status = 'lunas';
       existingOrder.media_link = masterLink;
@@ -842,11 +912,11 @@ exports.finalizeSession = async (req, res) => {
       Object.assign(existingOrder, autoPrintFields);
       await existingOrder.save();
     } else {
-      const isFreeMode = setting.free_mode === 'yes';
+      const isFreeMode = effective.isFreeMode;
 
-      let unitPrice = toNum(setting.price_strip, 15000);
-      if (pkg === 'news') unitPrice = toNum(setting.price_news, 20000);
-      else if (pkg === 'strip_promo') unitPrice = toNum(setting.price_strip_promo, 15000);
+      let unitPrice = effective.prices.strip;
+      if (pkg === 'news') unitPrice = effective.prices.news;
+      else if (pkg === 'strip_promo') unitPrice = effective.prices.strip_promo;
 
       const totalAmount = isFreeMode ? 0 : unitPrice * resolvedQty;
 
@@ -854,6 +924,9 @@ exports.finalizeSession = async (req, res) => {
         order_id: orderId,
         parent_order_id: parentOrderId,
         is_addon: isAddon,
+        event_id: activeEvent ? activeEvent._id : null,
+        event_slug: activeEvent ? activeEvent.slug : '',
+        event_name: activeEvent ? activeEvent.name : '',
         package_name: `${pkg}${isAddon ? ' (CETAK ULANG)' : ''}${resolvedQty > 1 ? ` (${resolvedQty}x)` : ''}${isFreeMode ? ' (MODE GRATIS)' : ''}`,
         frame_info: frameInfo,
         unit_price: isFreeMode ? 0 : unitPrice,
@@ -890,6 +963,7 @@ exports.finalizeSession = async (req, res) => {
         qr_released: !shouldHoldQr,
         qr_timeout_sec: toNum(setting.auto_print_qr_timeout_sec, 45),
         bridge_online: isBridgeOnline(setting),
+        event_id: activeEvent ? String(activeEvent._id) : null,
       },
     });
   } catch (err) {

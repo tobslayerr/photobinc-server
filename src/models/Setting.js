@@ -57,6 +57,15 @@ const settingSchema = new mongoose.Schema(
     imagekit_backups: { type: [imagekitBackupSchema], default: [] },
 
     // =========================================================================
+    // EVENT MODE CMS (POINTER EVENT AKTIF — NULL = MODE REGULER PHOTOBINC)
+    // =========================================================================
+    active_event_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'EventProfile',
+      default: null,
+    },
+
+    // =========================================================================
     // AUTO-PRINT BRIDGE (EPSON L1100) & 3 MODE OPERASI OPERATOR
     // =========================================================================
     auto_print_enabled: { type: Boolean, default: true },
