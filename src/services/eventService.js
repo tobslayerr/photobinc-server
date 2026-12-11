@@ -1,5 +1,16 @@
 const EventProfile = require('../models/EventProfile');
 
+// Daftar font yang tertanam di APK React Native (android/app/src/main/assets/fonts/)
+const AVAILABLE_APP_FONTS = [
+  { value: 'PermanentMarker-Regular', label: 'Permanent Marker (Display)', css: "'Permanent Marker', cursive" },
+  { value: 'Outfit-VariableFont_wght', label: 'Outfit (Modern Sans)', css: "'Outfit', sans-serif" },
+  { value: 'PlusJakartaSans-VariableFont_wght', label: 'Plus Jakarta Sans (Clean)', css: "'Plus Jakarta Sans', sans-serif" },
+  { value: 'Kalam-Bold', label: 'Kalam Bold (Handwriting)', css: "'Kalam', cursive" },
+  { value: 'Kalam-Regular', label: 'Kalam Regular (Handwriting)', css: "'Kalam', cursive" },
+  { value: 'serif', label: 'Classic Serif (Wedding)', css: "Georgia, 'Times New Roman', serif" },
+  { value: 'monospace', label: 'Monospace (Retro Y2K)', css: "'Space Mono', monospace" },
+];
+
 const THEME_PRESETS = {
   photobinc_default: {
     label: 'Photobinc Default (Studio Gelap)',
@@ -138,19 +149,187 @@ function toNum(val, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function buildDefaultCanvasElements(home = {}, theme = {}) {
+  const accentPrimary = theme.accent_primary || '#6366F1';
+  const accentSecondary = theme.accent_secondary || '#FF4D6D';
+  const textOnDark = theme.text_on_dark || '#F8FAFC';
+
+  return [
+    {
+      id: 'el_badge',
+      type: 'badge',
+      visible: Boolean(home.show_event_badge),
+      x: 34,
+      y: 7,
+      w: 32,
+      h: 7,
+      rotation: 0,
+      zIndex: 10,
+      text: home.badge_text || 'SELF PHOTO BOOTH',
+      image_url: '',
+      font_family: 'Outfit-VariableFont_wght',
+      font_size: 16,
+      color: '#FFFFFF',
+      bg_color: accentSecondary,
+      border_color: 'transparent',
+      border_width: 0,
+      border_radius: 99,
+      text_align: 'center',
+      opacity: 1,
+    },
+    {
+      id: 'el_logo',
+      type: 'logo',
+      visible: Boolean(home.logo_url),
+      x: 35,
+      y: 16,
+      w: 30,
+      h: 16,
+      rotation: 0,
+      zIndex: 12,
+      text: '',
+      image_url: home.logo_url || '',
+      font_family: 'Outfit-VariableFont_wght',
+      font_size: 20,
+      color: '#FFFFFF',
+      bg_color: 'transparent',
+      border_color: 'transparent',
+      border_width: 0,
+      border_radius: 0,
+      text_align: 'center',
+      opacity: 1,
+    },
+    {
+      id: 'el_title',
+      type: 'title',
+      visible: true,
+      x: 12,
+      y: 33,
+      w: 76,
+      h: 17,
+      rotation: 0,
+      zIndex: 14,
+      text: home.title_text || 'PHOTOBINC',
+      image_url: '',
+      font_family: 'PermanentMarker-Regular',
+      font_size: 68,
+      color: textOnDark,
+      bg_color: 'transparent',
+      border_color: 'transparent',
+      border_width: 0,
+      border_radius: 0,
+      text_align: 'center',
+      opacity: 1,
+    },
+    {
+      id: 'el_subtitle',
+      type: 'subtitle',
+      visible: true,
+      x: 18,
+      y: 51,
+      w: 64,
+      h: 9,
+      rotation: 0,
+      zIndex: 15,
+      text: home.subtitle_text || 'Ketuk layar untuk mulai berfoto',
+      image_url: '',
+      font_family: 'PlusJakartaSans-VariableFont_wght',
+      font_size: 22,
+      color: textOnDark,
+      bg_color: 'transparent',
+      border_color: 'transparent',
+      border_width: 0,
+      border_radius: 0,
+      text_align: 'center',
+      opacity: 0.92,
+    },
+    {
+      id: 'el_cta',
+      type: 'cta_button',
+      visible: true,
+      x: 26,
+      y: 65,
+      w: 48,
+      h: 13,
+      rotation: 0,
+      zIndex: 20,
+      text: home.cta_button_text || '📸 MULAI FOTO',
+      image_url: '',
+      font_family: 'PermanentMarker-Regular',
+      font_size: 28,
+      color: '#FFFFFF',
+      bg_color: accentPrimary,
+      border_color: accentSecondary,
+      border_width: 3,
+      border_radius: 99,
+      text_align: 'center',
+      opacity: 1,
+    },
+    {
+      id: 'el_mirror',
+      type: 'mirror_button',
+      visible: home.show_mirror_button !== false,
+      x: 34,
+      y: 81,
+      w: 32,
+      h: 8,
+      rotation: 0,
+      zIndex: 19,
+      text: home.mirror_button_text || '🪞 CERMIN SEBELUM FOTO',
+      image_url: '',
+      font_family: 'Outfit-VariableFont_wght',
+      font_size: 16,
+      color: textOnDark,
+      bg_color: 'rgba(15, 23, 42, 0.55)',
+      border_color: accentSecondary,
+      border_width: 2,
+      border_radius: 99,
+      text_align: 'center',
+      opacity: 1,
+    },
+    {
+      id: 'el_footer',
+      type: 'footer',
+      visible: Boolean(home.footer_text),
+      x: 25,
+      y: 91,
+      w: 50,
+      h: 6,
+      rotation: 0,
+      zIndex: 11,
+      text: home.footer_text || '@photobinc',
+      image_url: '',
+      font_family: 'PlusJakartaSans-VariableFont_wght',
+      font_size: 15,
+      color: textOnDark,
+      bg_color: 'transparent',
+      border_color: 'transparent',
+      border_width: 0,
+      border_radius: 0,
+      text_align: 'center',
+      opacity: 0.85,
+    },
+  ];
+}
+
 function getDefaultHomeScreen() {
   return {
     layout_preset: 'classic',
     logo_url: '',
     background_type: 'color',
     background_image_url: '',
+    background_video_url: '',
+    live_camera_mirrored: true,
     background_overlay_opacity: 0.35,
     badge_text: 'SELF PHOTO BOOTH',
     title_text: 'PHOTOBINC',
     subtitle_text: 'Ketuk layar untuk mulai berfoto',
     cta_button_text: 'MULAI FOTO',
+    mirror_button_text: '🪞 CERMIN SEBELUM FOTO',
     footer_text: '@photobinc',
     show_event_badge: false,
+    show_mirror_button: true,
+    canvas_elements: [],
   };
 }
 
@@ -181,10 +360,6 @@ function getDefaultDownloadTheme() {
   };
 }
 
-/**
- * Ambil profil Event yang sedang aktif (mengacu ke setting.active_event_id atau flag is_active).
- * Mengembalikan null jika sedang berada di Mode Reguler (Global Photobinc).
- */
 async function getActiveEvent(setting = null) {
   try {
     if (setting && setting.active_event_id) {
@@ -199,9 +374,6 @@ async function getActiveEvent(setting = null) {
   }
 }
 
-/**
- * Ambil tema halaman download untuk transaksi tertentu (terkunci ke trx.event_id agar QR lama tidak berubah).
- */
 async function getDownloadThemeForTransaction(trx = null) {
   const base = getDefaultDownloadTheme();
   if (!trx || !trx.event_id) {
@@ -233,9 +405,6 @@ async function getDownloadThemeForTransaction(trx = null) {
   }
 }
 
-/**
- * Gabungkan setting global dengan override Event Profile aktif.
- */
 function resolveEffectiveConfig(setting, activeEvent = null) {
   const defaultHome = getDefaultHomeScreen();
   const defaultTablet = getDefaultTabletTheme();
@@ -249,7 +418,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
       isFreeMode: globalFree,
       allowedPackages: 'both',
       maxPrintQty: 10,
-      allowVouchers: true,
+      allowVouchers: !globalFree,
       allowAddonReprint: true,
       qrisUrl: setting.manual_qris_url || '',
       useCustomPrices: false,
@@ -270,7 +439,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
         free_mode: globalFree,
         allowed_packages: 'both',
         max_print_qty: 10,
-        allow_vouchers: true,
+        allow_vouchers: !globalFree,
         allow_addon_reprint: true,
         home_screen: defaultHome,
         tablet_theme: defaultTablet,
@@ -286,7 +455,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     : 'both';
   const useCustomPrices = Boolean(op.use_custom_prices);
   const maxPrintQty = Math.min(10, Math.max(1, Math.floor(toNum(op.max_print_qty, 10))));
-  const allowVouchers = op.allow_vouchers !== false;
+  const allowVouchers = isFreeMode ? false : op.allow_vouchers !== false;
   const allowAddonReprint = op.allow_addon_reprint !== false;
 
   const prices = {
@@ -308,6 +477,12 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
   const hs = activeEvent.home_screen || {};
   const tt = activeEvent.tablet_theme || {};
   const dt = activeEvent.download_theme || {};
+
+  const mergedHome = {
+    ...defaultHome,
+    ...hs,
+    canvas_elements: Array.isArray(hs.canvas_elements) ? hs.canvas_elements : [],
+  };
 
   return {
     hasActiveEvent: true,
@@ -332,10 +507,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
       max_print_qty: maxPrintQty,
       allow_vouchers: allowVouchers,
       allow_addon_reprint: allowAddonReprint,
-      home_screen: {
-        ...defaultHome,
-        ...hs,
-      },
+      home_screen: mergedHome,
       tablet_theme: {
         ...defaultTablet,
         ...tt,
@@ -349,9 +521,6 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
   };
 }
 
-/**
- * Validasi apakah paket yang diminta tablet diizinkan oleh Event aktif.
- */
 function isPackageAllowedForEvent(packageType, allowedPackages = 'both') {
   const pkg = String(packageType || 'strip').toLowerCase();
   const mode = String(allowedPackages || 'both').toLowerCase();
@@ -361,10 +530,6 @@ function isPackageAllowedForEvent(packageType, allowedPackages = 'both') {
   return true;
 }
 
-/**
- * Filter daftar frame Strip & News sesuai paket + whitelist frame milik Event aktif.
- * Mendukung pencocokan format "strip:1", "news:2", maupun ObjectId string.
- */
 function filterFramesForEvent(stripDocs, newsDocs, activeEvent = null) {
   if (!activeEvent) {
     return { stripDocs, newsDocs };
@@ -396,7 +561,9 @@ function filterFramesForEvent(stripDocs, newsDocs, activeEvent = null) {
 }
 
 module.exports = {
+  AVAILABLE_APP_FONTS,
   THEME_PRESETS,
+  buildDefaultCanvasElements,
   getDefaultHomeScreen,
   getDefaultTabletTheme,
   getDefaultDownloadTheme,

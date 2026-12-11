@@ -3,11 +3,27 @@ const Setting = require('../models/Setting');
 const Frame = require('../models/Frame');
 const Transaction = require('../models/Transaction');
 const {
+  AVAILABLE_APP_FONTS,
   THEME_PRESETS,
+  buildDefaultCanvasElements,
   getDefaultHomeScreen,
   getDefaultTabletTheme,
   getDefaultDownloadTheme,
 } = require('../services/eventService');
+
+const VALID_CANVAS_TYPES = new Set([
+  'badge',
+  'logo',
+  'title',
+  'subtitle',
+  'cta_button',
+  'mirror_button',
+  'footer',
+  'custom_text',
+  'custom_image',
+]);
+
+const VALID_FONTS = new Set(AVAILABLE_APP_FONTS.map((f) => f.value));
 
 function toInt(val, fallback = 0) {
   const n = parseInt(val, 10);
@@ -19,6 +35,11 @@ function toFloat(val, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function clamp(val, min, max, fallback) {
+  const n = toFloat(val, fallback);
+  return Math.round(Math.min(max, Math.max(min, n)) * 100) / 100;
+}
+
 function toBool(val) {
   return val === true || val === 'true' || val === '1' || val === 'on' || val === 'yes';
 }
@@ -26,6 +47,16 @@ function toBool(val) {
 function sanitizeHex(val, fallback) {
   const raw = String(val || '').trim();
   if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+  return fallback;
+}
+
+function sanitizeColorOrTransparent(val, fallback = 'transparent') {
+  const raw = String(val || '').trim();
+  if (!raw || raw.toLowerCase() === 'transparent') return 'transparent';
+  if (/^#[0-9a-fA-F]{6}$/.test(raw) || /^#[0-9a-fA-F]{8}$/.test(raw)) return raw;
+  if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(\s*,\s*(0|1|0?\.\d+))?\s*\)$/i.test(raw)) {
+    return raw;
+  }
   return fallback;
 }
 
@@ -50,7 +81,64 @@ async function ensureUniqueSlug(desiredSlug, excludeId = null) {
   }
 }
 
+function sanitizeCanvasElements(rawJsonString) {
+  if (!rawJsonString) return [];
+  let parsed;
+  try {
+    parsed = typeof rawJsonString === 'string' ? JSON.parse(rawJsonString) : rawJsonString;
+  } catch (_) {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const seenIds = new Set();
+  const out = [];
+
+  for (let i = 0; i < Math.min(parsed.length, 30); i++) {
+    const item = parsed[i];
+    if (!item || typeof item !== 'object') continue;
+    const type = VALID_CANVAS_TYPES.has(item.type) ? item.type : 'custom_text';
+    let id = String(item.id || `el_${type}_${i}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+    if (!id || seenIds.has(id)) id = `el_${type}_${i}_${Date.now().toString(36).slice(-3)}`;
+    seenIds.add(id);
+
+    const fontFamily = VALID_FONTS.has(item.font_family)
+      ? item.font_family
+      : 'Outfit-VariableFont_wght';
+    const textAlign = ['left', 'center', 'right'].includes(item.text_align)
+      ? item.text_align
+      : 'center';
+
+    out.push({
+      id,
+      type,
+      visible: item.visible !== false,
+      x: clamp(item.x, -20, 100, 10),
+      y: clamp(item.y, -20, 100, 10),
+      w: clamp(item.w, 4, 100, 40),
+      h: clamp(item.h, 3, 100, 12),
+      rotation: clamp(item.rotation, -45, 45, 0),
+      zIndex: Math.round(clamp(item.zIndex, 1, 99, i + 10)),
+      text: String(item.text ?? '').slice(0, 240),
+      image_url: String(item.image_url ?? '').trim().slice(0, 600),
+      font_family: fontFamily,
+      font_size: Math.round(clamp(item.font_size, 10, 140, 28)),
+      color: sanitizeColorOrTransparent(item.color, '#FFFFFF'),
+      bg_color: sanitizeColorOrTransparent(item.bg_color, 'transparent'),
+      border_color: sanitizeColorOrTransparent(item.border_color, 'transparent'),
+      border_width: Math.round(clamp(item.border_width, 0, 12, 0)),
+      border_radius: Math.round(clamp(item.border_radius, 0, 99, 16)),
+      text_align: textAlign,
+      opacity: clamp(item.opacity, 0.05, 1, 1),
+    });
+  }
+
+  return out;
+}
+
 function buildEmptyDraft(setting) {
+  const defaultHome = getDefaultHomeScreen();
+  const defaultTablet = getDefaultTabletTheme();
   return {
     _id: '',
     name: '',
@@ -78,8 +166,11 @@ function buildEmptyDraft(setting) {
       mode: 'all',
       selected_frame_ids: [],
     },
-    home_screen: getDefaultHomeScreen(),
-    tablet_theme: getDefaultTabletTheme(),
+    home_screen: {
+      ...defaultHome,
+      canvas_elements: buildDefaultCanvasElements(defaultHome, defaultTablet),
+    },
+    tablet_theme: defaultTablet,
     download_theme: getDefaultDownloadTheme(),
   };
 }
@@ -117,27 +208,36 @@ exports.getEventsPage = async (req, res) => {
     }));
 
     const activeEvent = enrichedEvents.find((ev) => ev.is_active) || null;
-
     const editId = String(req.query.edit || '').trim();
     const editingEvent = editId
       ? enrichedEvents.find((ev) => String(ev._id) === editId) || null
       : null;
 
     const baseDraft = buildEmptyDraft(setting);
-    const formEvent = editingEvent
-      ? {
-          ...baseDraft,
-          ...editingEvent,
-          operational: { ...baseDraft.operational, ...(editingEvent.operational || {}) },
-          frames_config: { ...baseDraft.frames_config, ...(editingEvent.frames_config || {}) },
-          home_screen: { ...baseDraft.home_screen, ...(editingEvent.home_screen || {}) },
-          tablet_theme: { ...baseDraft.tablet_theme, ...(editingEvent.tablet_theme || {}) },
-          download_theme: { ...baseDraft.download_theme, ...(editingEvent.download_theme || {}) },
-        }
-      : baseDraft;
+    let formEvent = baseDraft;
+
+    if (editingEvent) {
+      const mergedTheme = { ...baseDraft.tablet_theme, ...(editingEvent.tablet_theme || {}) };
+      const mergedHome = { ...baseDraft.home_screen, ...(editingEvent.home_screen || {}) };
+      if (!Array.isArray(mergedHome.canvas_elements) || mergedHome.canvas_elements.length === 0) {
+        mergedHome.canvas_elements = buildDefaultCanvasElements(mergedHome, mergedTheme);
+      }
+
+      formEvent = {
+        ...baseDraft,
+        ...editingEvent,
+        operational: { ...baseDraft.operational, ...(editingEvent.operational || {}) },
+        frames_config: { ...baseDraft.frames_config, ...(editingEvent.frames_config || {}) },
+        home_screen: mergedHome,
+        tablet_theme: mergedTheme,
+        download_theme: { ...baseDraft.download_theme, ...(editingEvent.download_theme || {}) },
+      };
+    }
 
     const stripFrames = allFrames.filter((f) => f.type === 'strip');
     const newsFrames = allFrames.filter((f) => f.type === 'news');
+    const activeStripCount = stripFrames.filter((f) => f.active).length;
+    const activeNewsCount = newsFrames.filter((f) => f.active).length;
 
     return res.render('admin/events', {
       pageTitle: 'Event Mode CMS',
@@ -149,7 +249,10 @@ exports.getEventsPage = async (req, res) => {
       isEditing: Boolean(editingEvent),
       stripFrames,
       newsFrames,
+      activeStripCount,
+      activeNewsCount,
       themePresets: THEME_PRESETS,
+      availableFonts: AVAILABLE_APP_FONTS,
       flashMsg: req.query.msg || '',
       flashErr: req.query.err || '',
     });
@@ -198,6 +301,20 @@ exports.saveEventProfile = async (req, res) => {
     const defaultTablet = getDefaultTabletTheme();
     const defaultDl = getDefaultDownloadTheme();
 
+    const layoutPreset = ['classic', 'centered_hero', 'minimal_poster', 'custom_canvas'].includes(
+      b.home_layout_preset
+    )
+      ? b.home_layout_preset
+      : 'classic';
+
+    const bgType = ['color', 'gradient', 'image', 'video', 'gif', 'live_camera'].includes(
+      b.home_bg_type
+    )
+      ? b.home_bg_type
+      : 'color';
+
+    const sanitizedCanvasElements = sanitizeCanvasElements(b.home_canvas_elements_json);
+
     const payload = {
       name,
       slug: uniqueSlug,
@@ -227,28 +344,39 @@ exports.saveEventProfile = async (req, res) => {
       },
 
       home_screen: {
-        layout_preset: ['classic', 'centered_hero', 'minimal_poster'].includes(b.home_layout_preset)
-          ? b.home_layout_preset
-          : 'classic',
+        layout_preset: layoutPreset,
         logo_url: String(b.home_logo_url || '').trim(),
-        background_type: ['color', 'gradient', 'image'].includes(b.home_bg_type)
-          ? b.home_bg_type
-          : 'color',
+        background_type: bgType,
         background_image_url: String(b.home_bg_image_url || '').trim(),
+        background_video_url: String(b.home_bg_video_url || '').trim(),
+        live_camera_mirrored: toBool(b.home_live_camera_mirrored),
         background_overlay_opacity: Math.min(0.9, Math.max(0, toFloat(b.home_bg_overlay, 0.35))),
         badge_text: String(b.home_badge_text || '').trim() || defaultHome.badge_text,
         title_text: String(b.home_title_text || '').trim() || defaultHome.title_text,
         subtitle_text: String(b.home_subtitle_text || '').trim() || defaultHome.subtitle_text,
         cta_button_text: String(b.home_cta_text || '').trim() || defaultHome.cta_button_text,
+        mirror_button_text:
+          String(b.home_mirror_btn_text || '').trim() || defaultHome.mirror_button_text,
         footer_text: String(b.home_footer_text || '').trim(),
         show_event_badge: toBool(b.home_show_event_badge),
+        show_mirror_button: toBool(b.home_show_mirror_btn),
+        canvas_elements: sanitizedCanvasElements,
       },
 
       tablet_theme: {
-        preset_key: ['photobinc_default', 'wedding_cream', 'minimal_mono', 'festival_neon', 'retro_y2k', 'custom'].includes(b.tablet_preset_key)
+        preset_key: [
+          'photobinc_default',
+          'wedding_cream',
+          'minimal_mono',
+          'festival_neon',
+          'retro_y2k',
+          'custom',
+        ].includes(b.tablet_preset_key)
           ? b.tablet_preset_key
           : 'custom',
-        font_preset: ['playful', 'elegant', 'minimal', 'festival', 'retro'].includes(b.tablet_font_preset)
+        font_preset: ['playful', 'elegant', 'minimal', 'festival', 'retro'].includes(
+          b.tablet_font_preset
+        )
           ? b.tablet_font_preset
           : 'playful',
         bg_primary: sanitizeHex(b.tablet_bg_primary, defaultTablet.bg_primary),

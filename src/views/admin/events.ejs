@@ -1,9 +1,12 @@
 <%- include('partials/header') %>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Outfit:wght@500;700;800&family=Permanent+Marker&family=Plus+Jakarta+Sans:wght@500;700;800&family=Space+Mono:wght@700&display=swap" rel="stylesheet" />
 
 <style>
   .ev-banner {
     background: #fff; border: 2px solid #cbd5e1; border-radius: 14px; padding: 18px 22px;
-    margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+    margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
     box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
   }
   .ev-banner.is-event-live {
@@ -11,7 +14,7 @@
     color: #fff; border-color: #6366f1;
   }
   .ev-banner-title { font-size: 18px; font-weight: 900; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
-  .ev-banner-sub { font-size: 13px; margin: 0; opacity: 0.85; }
+  .ev-banner-sub { font-size: 13px; margin: 0; opacity: 0.88; }
   .ev-pill {
     display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800;
     padding: 3px 9px; border-radius: 99px; background: #e2e8f0; color: #334155;
@@ -22,11 +25,11 @@
   .ev-pill-pkg { background: #fef3c7; color: #92400e; }
 
   .ev-grid-list {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: 28px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 14px; margin-bottom: 24px;
   }
   .ev-item-card {
-    background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 16px;
-    display: flex; flex-direction: column; gap: 10px; transition: 0.15s;
+    background: #fff; border: 2px solid #e2e8f0; border-radius: 12px; padding: 15px;
+    display: flex; flex-direction: column; gap: 9px; transition: 0.15s;
   }
   .ev-item-card.is-active { border-color: #6d28d9; box-shadow: 0 6px 20px rgba(109, 40, 217, 0.14); }
   .ev-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
@@ -39,16 +42,14 @@
     cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
   }
 
-  .cms-layout {
-    display: grid; grid-template-columns: 1.55fr 0.85fr; gap: 22px; align-items: start;
-  }
   .cms-card {
     background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 20px 22px; margin-bottom: 18px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   }
   .cms-card-title {
     margin: 0 0 14px; font-size: 16px; font-weight: 900; color: #0f172a;
-    display: flex; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1.5px solid #f1f5f9;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding-bottom: 10px; border-bottom: 1.5px solid #f1f5f9;
   }
   .cms-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .cms-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -63,10 +64,7 @@
     width: 100%; padding: 9px 11px; border: 1.5px solid #cbd5e1; border-radius: 8px;
     font-size: 13.5px; color: #0f172a; background: #fff;
   }
-  .cms-field input:focus, .cms-field select:focus, .cms-field textarea:focus {
-    outline: none; border-color: #6366f1;
-  }
-  .cms-hint { font-size: 11.5px; color: #64748b; }
+  .cms-field input:focus, .cms-field select:focus { outline: none; border-color: #6366f1; }
 
   .cms-check-row {
     display: flex; align-items: center; gap: 9px; padding: 10px 12px;
@@ -83,24 +81,134 @@
     display: inline-flex; align-items: center; gap: 5px;
   }
 
+  /* SMART ROUTING PREVIEW BANNER */
+  .smart-flow-box {
+    background: #f5f3ff; border: 1.5px solid #c4b5fd; border-radius: 11px; padding: 11px 14px;
+    margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .smart-flow-label { font-size: 12px; font-weight: 800; color: #5b21b6; }
+  .smart-flow-steps { font-size: 13px; font-weight: 900; color: #1e1b4b; }
+
+  /* DRAG & DROP CANVAS BUILDER */
+  .builder-grid {
+    display: grid; grid-template-columns: 1.55fr 0.95fr; gap: 18px; align-items: start;
+  }
+  .builder-toolbar {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; align-items: center;
+  }
+  .ev-tool-btn {
+    background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #0f172a; border-radius: 8px;
+    padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .ev-tool-btn:hover { background: #e0e7ff; border-color: #6366f1; color: #3730a3; }
+
+  .ev-canvas-stage {
+    position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 16px;
+    border: 5px solid #1e293b; overflow: hidden; user-select: none; touch-action: none;
+    background: #0B1020; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.25);
+  }
+  .ev-stage-media {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none;
+  }
+  .ev-stage-livecam-mock {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+    color: #94a3b8; pointer-events: none; gap: 6px;
+  }
+  .ev-stage-overlay {
+    position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  }
+  .ev-canvas-elements-layer {
+    position: absolute; inset: 0; z-index: 5;
+  }
+  .ev-snap-v {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 1.5px;
+    background: #38bdf8; z-index: 40; display: none; pointer-events: none;
+  }
+  .ev-snap-h {
+    position: absolute; left: 0; right: 0; top: 50%; height: 1.5px;
+    background: #38bdf8; z-index: 40; display: none; pointer-events: none;
+  }
+
+  .ev-canvas-item {
+    position: absolute; cursor: grab; display: flex; align-items: center; justify-content: center;
+    outline: 1px dashed rgba(255, 255, 255, 0.28); box-sizing: border-box;
+  }
+  .ev-canvas-item:active { cursor: grabbing; }
+  .ev-canvas-item.is-selected {
+    outline: 2px solid #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+  }
+  .ev-canvas-item-text {
+    width: 100%; height: 100%; display: flex; align-items: center; padding: 0 8px;
+    line-height: 1.12; overflow: hidden; pointer-events: none; white-space: pre-wrap; word-break: break-word;
+  }
+  .ev-img-placeholder {
+    width: 100%; height: 100%; border: 1.5px dashed rgba(255,255,255,0.5);
+    display: flex; align-items: center; justify-content: center; font-size: 10px;
+    font-weight: 800; color: #fff; background: rgba(15, 23, 42, 0.45); pointer-events: none;
+  }
+
+  .ev-resize-handle {
+    position: absolute; width: 10px; height: 10px; background: #fff; border: 2px solid #0284c7;
+    border-radius: 2px; z-index: 50;
+  }
+  .handle-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+  .handle-n  { top: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+  .handle-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+  .handle-e  { top: calc(50% - 5px); right: -5px; cursor: ew-resize; }
+  .handle-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+  .handle-s  { bottom: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+  .handle-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+  .handle-w  { top: calc(50% - 5px); left: -5px; cursor: ew-resize; }
+
+  .ev-side-panel {
+    background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 13px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .ev-layer-list {
+    display: flex; flex-direction: column; gap: 5px; max-height: 170px; overflow-y: auto;
+  }
+  .ev-layer-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 9px; background: #fff;
+    border: 1.5px solid #e2e8f0; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 700;
+  }
+  .ev-layer-row.is-selected { border-color: #6366f1; background: #eef2ff; }
+  .ev-layer-eye { background: none; border: none; cursor: pointer; padding: 0; font-size: 14px; color: #334155; }
+  .ev-layer-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev-layer-z { font-size: 10px; font-weight: 800; color: #64748b; background: #f1f5f9; padding: 2px 6px; border-radius: 6px; }
+
+  .ev-insp-box {
+    background: #fff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 12px;
+  }
+  .ev-insp-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;
+    margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9; font-size: 13px;
+  }
+  .ev-insp-quick-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ev-mini-tool {
+    background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 7px;
+    font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .ev-mini-tool:hover { background: #e0e7ff; border-color: #6366f1; }
+  .ev-mini-danger { background: #fee2e2; border-color: #fca5a5; color: #dc2626; }
+
   .preset-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
   .preset-chip {
     border: 1.5px solid #cbd5e1; background: #f8fafc; color: #0f172a; border-radius: 9px;
     padding: 7px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
-    display: inline-flex; align-items: center; gap: 7px; transition: 0.15s;
+    display: inline-flex; align-items: center; gap: 7px;
   }
   .preset-chip:hover { border-color: #6366f1; background: #eef2ff; }
   .preset-dots { display: inline-flex; gap: 3px; }
   .preset-dot { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.2); }
 
-  .color-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .color-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 10px; }
   .color-box {
     display: flex; align-items: center; gap: 8px; padding: 7px 9px;
     background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 9px;
   }
-  .color-box input[type="color"] {
-    width: 30px; height: 30px; border: none; background: transparent; cursor: pointer; padding: 0;
-  }
+  .color-box input[type="color"] { width: 30px; height: 30px; border: none; background: transparent; cursor: pointer; padding: 0; }
   .color-box-meta { display: flex; flex-direction: column; min-width: 0; }
   .color-box-meta span { font-size: 11px; font-weight: 800; color: #334155; }
   .color-box-meta code { font-size: 10.5px; color: #64748b; }
@@ -110,37 +218,13 @@
   }
   .frame-pick-card {
     border: 2px solid #e2e8f0; border-radius: 10px; padding: 7px; background: #fff;
-    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px;
-    transition: 0.15s; text-align: center;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
   }
-  .frame-pick-card:has(input:checked) {
-    border-color: #6366f1; background: #eef2ff; box-shadow: 0 3px 10px rgba(99, 102, 241, 0.18);
-  }
-  .frame-pick-card img {
-    width: 100%; height: 95px; object-fit: contain; background: #f8fafc; border-radius: 6px;
-  }
+  .frame-pick-card:has(input:checked) { border-color: #6366f1; background: #eef2ff; }
+  .frame-pick-card img { width: 100%; height: 95px; object-fit: contain; background: #f8fafc; border-radius: 6px; }
   .frame-pick-label { font-size: 11px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 4px; }
 
-  /* STICKY LIVE PREVIEW SIDEBAR */
-  .preview-sticky { position: sticky; top: 82px; display: flex; flex-direction: column; gap: 16px; }
-  .preview-tablet-frame {
-    border-radius: 18px; border: 6px solid #1e293b; overflow: hidden;
-    aspect-ratio: 16 / 10; position: relative; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; padding: 18px; text-align: center;
-    background-size: cover; background-position: center; box-shadow: 0 12px 26px rgba(15, 23, 42, 0.25);
-  }
-  .preview-tablet-overlay { position: absolute; inset: 0; pointer-events: none; }
-  .preview-tablet-content { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 7px; max-width: 90%; }
-  .preview-tablet-logo { max-height: 44px; max-width: 150px; object-fit: contain; display: none; }
-  .preview-tablet-badge { font-size: 9px; font-weight: 800; padding: 3px 10px; border-radius: 99px; letter-spacing: 0.8px; }
-  .preview-tablet-title { font-size: 22px; font-weight: 900; margin: 0; line-height: 1.1; }
-  .preview-tablet-sub { font-size: 11px; margin: 0; opacity: 0.9; }
-  .preview-tablet-cta {
-    margin-top: 6px; padding: 8px 20px; font-size: 11px; font-weight: 900; color: #fff;
-    border: none; letter-spacing: 0.6px;
-  }
-  .preview-tablet-footer { position: absolute; bottom: 8px; z-index: 2; font-size: 10px; font-weight: 700; opacity: 0.8; }
-
+  .dl-split { display: grid; grid-template-columns: 1.45fr 0.75fr; gap: 18px; align-items: start; }
   .preview-phone-frame {
     border-radius: 22px; border: 5px solid #1e293b; padding: 14px;
     box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22); display: flex; flex-direction: column; gap: 10px;
@@ -152,14 +236,13 @@
   .preview-phone-foot { text-align: center; font-size: 10px; opacity: 0.85; }
 
   .sticky-submit-bar {
-    position: sticky; bottom: 14px; z-index: 50; background: #0f172a; color: #fff;
+    position: sticky; bottom: 14px; z-index: 80; background: #0f172a; color: #fff;
     padding: 12px 16px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center;
     gap: 12px; flex-wrap: wrap; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.35);
   }
 
   @media (max-width: 1024px) {
-    .cms-layout { grid-template-columns: 1fr; }
-    .preview-sticky { position: static; }
+    .builder-grid, .dl-split { grid-template-columns: 1fr; }
   }
   @media (max-width: 640px) {
     .cms-grid-2, .cms-grid-3 { grid-template-columns: 1fr; }
@@ -189,7 +272,7 @@
       <% if (activeEvent) { %>
         <%= activeEvent.operational?.free_mode ? 'Mode GRATIS' : 'Mode BERBAYAR' %> &bull;
         Paket: <strong><%= String(activeEvent.operational?.allowed_packages || 'both').toUpperCase() %></strong> &bull;
-        Frame: <strong><%= activeEvent.frames_config?.mode === 'selected' ? (activeEvent.frames_config.selected_frame_ids.length + ' Frame Terpilih') : 'Semua Frame Global' %></strong>
+        Layout Home: <strong><%= String(activeEvent.home_screen?.layout_preset || 'classic').toUpperCase() %></strong>
       <% } else { %>
         Semua pengaturan tablet &amp; halaman download menggunakan konfigurasi global dari menu Frame &amp; Payment.
       <% } %>
@@ -264,366 +347,461 @@
   </div>
 <% } %>
 
-<!-- FORM EDITOR CMS EVENT + LIVE PREVIEW -->
+<!-- FORM EDITOR CMS EVENT -->
 <form method="POST" action="/admin/events/save" id="event-editor-form">
   <input type="hidden" name="event_id" value="<%= formEvent._id %>" />
+  <input type="hidden" name="home_canvas_elements_json" id="home-canvas-elements-json" value="<%- JSON.stringify(formEvent.home_screen.canvas_elements || []).replace(/"/g, '&quot;') %>" />
 
-  <div class="cms-layout">
-    <div>
-      <!-- 1. INFO EVENT & OPERASIONAL -->
-      <div class="cms-card">
-        <h2 class="cms-card-title">
-          <i class="ri-calendar-event-fill" style="color:#6366f1;"></i>
-          <%= isEditing ? ('Edit Profil Event: ' + formEvent.name) : '1. Buat Profil Event Baru & Aturan Operasional' %>
-        </h2>
+  <!-- 1. INFO EVENT & OPERASIONAL -->
+  <div class="cms-card">
+    <h2 class="cms-card-title">
+      <span><i class="ri-calendar-event-fill" style="color:#6366f1;"></i> <%= isEditing ? ('1. Edit Event: ' + formEvent.name) : '1. Info Event & Aturan Operasional' %></span>
+    </h2>
 
-        <div class="cms-grid-2">
-          <div class="cms-field">
-            <label for="ev-name">Nama Event *</label>
-            <input type="text" id="ev-name" name="name" required placeholder="Contoh: Wedding Rina & Dimas" value="<%= formEvent.name %>" />
-          </div>
-          <div class="cms-field">
-            <label for="ev-slug">Slug / Kode Unik (otomatis jika kosong)</label>
-            <input type="text" id="ev-slug" name="slug" placeholder="wedding-rina-dimas" value="<%= formEvent.slug %>" />
-          </div>
-        </div>
-
-        <div class="cms-grid-2">
-          <div class="cms-field">
-            <label for="ev-client">Nama Klien / Brand</label>
-            <input type="text" id="ev-client" name="client_name" placeholder="Keluarga Rina & Dimas / Brand X" value="<%= formEvent.client_name %>" />
-          </div>
-          <div class="cms-field">
-            <label for="ev-date">Tanggal Acara</label>
-            <input type="date" id="ev-date" name="event_date" value="<%= formEvent.event_date %>" />
-          </div>
-        </div>
-
-        <div class="cms-grid-2" style="margin-bottom:12px;">
-          <label class="cms-check-row">
-            <input type="checkbox" name="free_mode" value="1" <%= formEvent.operational.free_mode ? 'checked' : '' %> />
-            <span>Mode GRATIS (Skip Pembayaran)</span>
-          </label>
-          <label class="cms-check-row">
-            <input type="checkbox" name="sync_auto_print_mode" value="1" <%= formEvent.operational.sync_auto_print_mode ? 'checked' : '' %> />
-            <span>Otomatis Sinkron Mode Auto-Print Epson</span>
-          </label>
-        </div>
-
-        <div class="cms-grid-2">
-          <div class="cms-field">
-            <label for="ev-allowed-pkg">Paket yang Diizinkan di Tablet</label>
-            <select id="ev-allowed-pkg" name="allowed_packages">
-              <option value="both" <%= formEvent.operational.allowed_packages === 'both' ? 'selected' : '' %>>Keduanya (Strip 4R + Newspaper A4)</option>
-              <option value="strip" <%= formEvent.operational.allowed_packages === 'strip' ? 'selected' : '' %>>Strip 4R Saja</option>
-              <option value="news" <%= formEvent.operational.allowed_packages === 'news' ? 'selected' : '' %>>Newspaper A4 Saja</option>
-            </select>
-          </div>
-          <div class="cms-field">
-            <label for="ev-max-qty">Batas Maksimal Cetak per Sesi (1–10 lembar)</label>
-            <input type="number" id="ev-max-qty" name="max_print_qty" min="1" max="10" value="<%= formEvent.operational.max_print_qty %>" />
-          </div>
-        </div>
-
-        <div class="cms-grid-3" style="margin-bottom:12px;">
-          <label class="cms-check-row">
-            <input type="checkbox" id="chk-custom-price" name="use_custom_prices" value="1" <%= formEvent.operational.use_custom_prices ? 'checked' : '' %> onchange="toggleCustomPriceBox()" />
-            <span>Harga Khusus Event</span>
-          </label>
-          <label class="cms-check-row">
-            <input type="checkbox" name="allow_vouchers" value="1" <%= formEvent.operational.allow_vouchers ? 'checked' : '' %> />
-            <span>Izinkan Voucher</span>
-          </label>
-          <label class="cms-check-row">
-            <input type="checkbox" name="allow_addon_reprint" value="1" <%= formEvent.operational.allow_addon_reprint ? 'checked' : '' %> />
-            <span>Izinkan Cetak Tambahan</span>
-          </label>
-        </div>
-
-        <div id="custom-price-box" style="display:<%= formEvent.operational.use_custom_prices ? 'block' : 'none' %>; background:#f8fafc; border:1.5px dashed #cbd5e1; border-radius:10px; padding:12px; margin-bottom:12px;">
-          <div class="cms-grid-3">
-            <div class="cms-field">
-              <label>Harga Strip 4R</label>
-              <input type="number" name="price_strip" value="<%= formEvent.operational.price_strip %>" />
-            </div>
-            <div class="cms-field">
-              <label>Harga Strip Promo</label>
-              <input type="number" name="price_strip_promo" value="<%= formEvent.operational.price_strip_promo %>" />
-            </div>
-            <div class="cms-field">
-              <label>Harga Newspaper A4</label>
-              <input type="number" name="price_news" value="<%= formEvent.operational.price_news %>" />
-            </div>
-          </div>
-          <div class="cms-grid-2">
-            <div class="cms-field" style="margin-bottom:0;">
-              <label>Harga Add-on Strip (/lbr)</label>
-              <input type="number" name="addon_strip_price" value="<%= formEvent.operational.addon_strip_price %>" />
-            </div>
-            <div class="cms-field" style="margin-bottom:0;">
-              <label>Harga Add-on News (/lbr)</label>
-              <input type="number" name="addon_news_price" value="<%= formEvent.operational.addon_news_price %>" />
-            </div>
-          </div>
-        </div>
-
-        <div class="cms-field" style="margin-bottom:0;">
-          <label for="ev-qris-url">URL Gambar QRIS Khusus Event (opsional — kosongkan untuk pakai QRIS global)</label>
-          <div class="upload-row">
-            <input type="url" id="ev-qris-url" name="custom_qris_url" placeholder="https://ik.imagekit.io/..." value="<%= formEvent.operational.custom_qris_url %>" />
-            <button type="button" class="upload-trigger-btn" onclick="triggerImageKitUpload('ev-qris-url', 'event-qris')">
-              <i class="ri-upload-cloud-2-line"></i> Upload
-            </button>
-          </div>
-        </div>
+    <div class="cms-grid-2">
+      <div class="cms-field">
+        <label for="ev-name">Nama Event *</label>
+        <input type="text" id="ev-name" name="name" required placeholder="Contoh: Wedding Rina & Dimas" value="<%= formEvent.name %>" />
       </div>
+      <div class="cms-field">
+        <label for="ev-slug">Slug / Kode Unik (otomatis jika kosong)</label>
+        <input type="text" id="ev-slug" name="slug" placeholder="wedding-rina-dimas" value="<%= formEvent.slug %>" />
+      </div>
+    </div>
 
-      <!-- 2. FILTER FRAME KHUSUS EVENT -->
-      <div class="cms-card">
-        <h2 class="cms-card-title">
-          <i class="ri-layout-masonry-fill" style="color:#ec4899;"></i>
-          2. Pengaturan Frame Khusus Event
-        </h2>
+    <div class="cms-grid-2">
+      <div class="cms-field">
+        <label for="ev-client">Nama Klien / Brand</label>
+        <input type="text" id="ev-client" name="client_name" placeholder="Keluarga Rina & Dimas / Brand X" value="<%= formEvent.client_name %>" />
+      </div>
+      <div class="cms-field">
+        <label for="ev-date">Tanggal Acara</label>
+        <input type="date" id="ev-date" name="event_date" value="<%= formEvent.event_date %>" />
+      </div>
+    </div>
 
+    <div class="cms-grid-2" style="margin-bottom:12px;">
+      <label class="cms-check-row">
+        <input type="checkbox" id="chk-free-mode" name="free_mode" value="1" <%= formEvent.operational.free_mode ? 'checked' : '' %> onchange="updateSmartFlowPreview()" />
+        <span>Mode GRATIS (Skip Pembayaran &amp; ACC Operator)</span>
+      </label>
+      <label class="cms-check-row">
+        <input type="checkbox" name="sync_auto_print_mode" value="1" <%= formEvent.operational.sync_auto_print_mode ? 'checked' : '' %> />
+        <span>Otomatis Sinkron Mode Auto-Print Epson</span>
+      </label>
+    </div>
+
+    <div class="cms-grid-2">
+      <div class="cms-field">
+        <label for="ev-allowed-pkg">Paket yang Diizinkan di Tablet</label>
+        <select id="ev-allowed-pkg" name="allowed_packages" onchange="updateSmartFlowPreview()">
+          <option value="both" <%= formEvent.operational.allowed_packages === 'both' ? 'selected' : '' %>>Keduanya (Strip 4R + Newspaper A4)</option>
+          <option value="strip" <%= formEvent.operational.allowed_packages === 'strip' ? 'selected' : '' %>>Strip 4R Saja</option>
+          <option value="news" <%= formEvent.operational.allowed_packages === 'news' ? 'selected' : '' %>>Newspaper A4 Saja</option>
+        </select>
+      </div>
+      <div class="cms-field">
+        <label for="ev-max-qty">Batas Maksimal Cetak per Sesi (1–10 lembar)</label>
+        <input type="number" id="ev-max-qty" name="max_print_qty" min="1" max="10" value="<%= formEvent.operational.max_print_qty %>" />
+      </div>
+    </div>
+
+    <div class="cms-grid-3" style="margin-bottom:12px;">
+      <label class="cms-check-row">
+        <input type="checkbox" id="chk-custom-price" name="use_custom_prices" value="1" <%= formEvent.operational.use_custom_prices ? 'checked' : '' %> onchange="toggleCustomPriceBox()" />
+        <span>Harga Khusus Event</span>
+      </label>
+      <label class="cms-check-row">
+        <input type="checkbox" name="allow_vouchers" value="1" <%= formEvent.operational.allow_vouchers ? 'checked' : '' %> />
+        <span>Izinkan Voucher</span>
+      </label>
+      <label class="cms-check-row">
+        <input type="checkbox" name="allow_addon_reprint" value="1" <%= formEvent.operational.allow_addon_reprint ? 'checked' : '' %> />
+        <span>Izinkan Cetak Tambahan</span>
+      </label>
+    </div>
+
+    <div id="custom-price-box" style="display:<%= formEvent.operational.use_custom_prices ? 'block' : 'none' %>; background:#f8fafc; border:1.5px dashed #cbd5e1; border-radius:10px; padding:12px; margin-bottom:12px;">
+      <div class="cms-grid-3">
         <div class="cms-field">
-          <label for="frames-mode-select">Sumber Daftar Frame di Tablet</label>
-          <select id="frames-mode-select" name="frames_mode" onchange="toggleFramePicker()">
-            <option value="all" <%= formEvent.frames_config.mode === 'all' ? 'selected' : '' %>>Pakai Semua Frame Aktif Global (sesuai paket di atas)</option>
-            <option value="selected" <%= formEvent.frames_config.mode === 'selected' ? 'selected' : '' %>>Pilih Frame Khusus Hanya untuk Event Ini</option>
-          </select>
+          <label>Harga Strip 4R</label>
+          <input type="number" name="price_strip" value="<%= formEvent.operational.price_strip %>" />
+        </div>
+        <div class="cms-field">
+          <label>Harga Strip Promo</label>
+          <input type="number" name="price_strip_promo" value="<%= formEvent.operational.price_strip_promo %>" />
+        </div>
+        <div class="cms-field">
+          <label>Harga Newspaper A4</label>
+          <input type="number" name="price_news" value="<%= formEvent.operational.price_news %>" />
+        </div>
+      </div>
+      <div class="cms-grid-2">
+        <div class="cms-field" style="margin-bottom:0;">
+          <label>Harga Add-on Strip (/lbr)</label>
+          <input type="number" name="addon_strip_price" value="<%= formEvent.operational.addon_strip_price %>" />
+        </div>
+        <div class="cms-field" style="margin-bottom:0;">
+          <label>Harga Add-on News (/lbr)</label>
+          <input type="number" name="addon_news_price" value="<%= formEvent.operational.addon_news_price %>" />
+        </div>
+      </div>
+    </div>
+
+    <div class="cms-field" style="margin-bottom:0;">
+      <label for="ev-qris-url">URL Gambar QRIS Khusus Event (opsional — kosongkan untuk pakai QRIS global)</label>
+      <div class="upload-row">
+        <input type="url" id="ev-qris-url" name="custom_qris_url" placeholder="https://ik.imagekit.io/..." value="<%= formEvent.operational.custom_qris_url %>" />
+        <button type="button" class="upload-trigger-btn" onclick="triggerDirectUpload('ev-qris-url', 'event-qris', 'image/*')">
+          <i class="ri-upload-cloud-2-line"></i> Upload
+        </button>
+      </div>
+    </div>
+
+    <!-- INDIKATOR ALUR SMART ROUTING -->
+    <div class="smart-flow-box">
+      <span class="smart-flow-label"><i class="ri-route-fill"></i> PREVIEW ALUR LAYAR TABLET OTOMATIS:</span>
+      <span class="smart-flow-steps" id="smart-flow-steps-text">Memuat alur...</span>
+    </div>
+  </div>
+
+  <!-- 2. FILTER FRAME KHUSUS EVENT -->
+  <div class="cms-card">
+    <h2 class="cms-card-title">
+      <span><i class="ri-layout-masonry-fill" style="color:#ec4899;"></i> 2. Pengaturan Frame Khusus Event</span>
+    </h2>
+
+    <div class="cms-field">
+      <label for="frames-mode-select">Sumber Daftar Frame di Tablet</label>
+      <select id="frames-mode-select" name="frames_mode" onchange="toggleFramePicker()">
+        <option value="all" <%= formEvent.frames_config.mode === 'all' ? 'selected' : '' %>>Pakai Semua Frame Aktif Global (sesuai paket di atas)</option>
+        <option value="selected" <%= formEvent.frames_config.mode === 'selected' ? 'selected' : '' %>>Pilih Frame Khusus Hanya untuk Event Ini</option>
+      </select>
+    </div>
+
+    <% const selectedSet = new Set(formEvent.frames_config.selected_frame_ids || []); %>
+    <div id="frame-picker-panel" style="display:<%= formEvent.frames_config.mode === 'selected' ? 'block' : 'none' %>;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <strong style="font-size:12.5px;">Frame Strip 4R (<%= stripFrames.length %> tersedia)</strong>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="ev-sm-btn" style="background:#e2e8f0; color:#0f172a;" onclick="setAllFramesChecked('strip', true)">Pilih Semua Strip</button>
+          <button type="button" class="ev-sm-btn" style="background:#f1f5f9; color:#475569;" onclick="setAllFramesChecked('strip', false)">Kosongkan</button>
+        </div>
+      </div>
+      <div class="frame-pick-grid">
+        <% stripFrames.forEach(function(f) { const key = 'strip:' + f.original_id; %>
+          <label class="frame-pick-card">
+            <img src="<%= f.url %>" alt="Strip <%= f.original_id %>" loading="lazy" />
+            <span class="frame-pick-label">
+              <input type="checkbox" class="chk-frame-strip" name="selected_frame_ids" value="<%= key %>" <%= selectedSet.has(key) ? 'checked' : '' %> onchange="updateSmartFlowPreview()" />
+              Strip #<%= f.original_id %>
+            </span>
+          </label>
+        <% }) %>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:16px 0 8px;">
+        <strong style="font-size:12.5px;">Frame Newspaper A4 (<%= newsFrames.length %> tersedia)</strong>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="ev-sm-btn" style="background:#e2e8f0; color:#0f172a;" onclick="setAllFramesChecked('news', true)">Pilih Semua News</button>
+          <button type="button" class="ev-sm-btn" style="background:#f1f5f9; color:#475569;" onclick="setAllFramesChecked('news', false)">Kosongkan</button>
+        </div>
+      </div>
+      <div class="frame-pick-grid">
+        <% newsFrames.forEach(function(f) { const key = 'news:' + f.original_id; %>
+          <label class="frame-pick-card">
+            <img src="<%= f.digital_url || f.url %>" alt="News <%= f.original_id %>" loading="lazy" />
+            <span class="frame-pick-label">
+              <input type="checkbox" class="chk-frame-news" name="selected_frame_ids" value="<%= key %>" <%= selectedSet.has(key) ? 'checked' : '' %> onchange="updateSmartFlowPreview()" />
+              News #<%= f.original_id %>
+            </span>
+          </label>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. DRAG & DROP VISUAL BUILDER HOMESCREEN + LIVE BACKGROUND -->
+  <div class="cms-card">
+    <h2 class="cms-card-title">
+      <span><i class="ri-drag-move-2-fill" style="color:#0ea5e9;"></i> 3. Drag &amp; Drop Visual Builder HomeScreen + Background Live</span>
+    </h2>
+
+    <div class="cms-grid-3">
+      <div class="cms-field">
+        <label for="home-layout-preset">Mode Tata Letak HomeScreen</label>
+        <select name="home_layout_preset" id="home-layout-preset">
+          <option value="custom_canvas" <%= formEvent.home_screen.layout_preset === 'custom_canvas' ? 'selected' : '' %>>✨ Custom Drag &amp; Drop Canvas (Bebas)</option>
+          <option value="classic" <%= formEvent.home_screen.layout_preset === 'classic' ? 'selected' : '' %>>Classic Photobinc</option>
+          <option value="centered_hero" <%= formEvent.home_screen.layout_preset === 'centered_hero' ? 'selected' : '' %>>Centered Hero Card</option>
+          <option value="minimal_poster" <%= formEvent.home_screen.layout_preset === 'minimal_poster' ? 'selected' : '' %>>Minimal Full Poster</option>
+        </select>
+      </div>
+
+      <div class="cms-field">
+        <label for="home-bg-type">Tipe Background HomeScreen</label>
+        <select name="home_bg_type" id="home-bg-type" onchange="onBgTypeChange()">
+          <option value="color" <%= formEvent.home_screen.background_type === 'color' ? 'selected' : '' %>>Warna Solid Tema</option>
+          <option value="gradient" <%= formEvent.home_screen.background_type === 'gradient' ? 'selected' : '' %>>Gradasi Warna Tema</option>
+          <option value="image" <%= formEvent.home_screen.background_type === 'image' ? 'selected' : '' %>>Wallpaper Gambar (JPG / PNG)</option>
+          <option value="video" <%= formEvent.home_screen.background_type === 'video' ? 'selected' : '' %>>🎬 Live Video Looping (MP4)</option>
+          <option value="gif" <%= formEvent.home_screen.background_type === 'gif' ? 'selected' : '' %>>🎞️ Animated GIF Looping</option>
+          <option value="live_camera" <%= formEvent.home_screen.background_type === 'live_camera' ? 'selected' : '' %>>📷 Live Camera DSLR Real-time</option>
+        </select>
+      </div>
+
+      <div class="cms-field">
+        <label for="home-bg-overlay">Gelap Overlay Background (0 – 0.9)</label>
+        <input type="number" step="0.05" min="0" max="0.9" id="home-bg-overlay" name="home_bg_overlay" value="<%= formEvent.home_screen.background_overlay_opacity %>" oninput="window.EventCanvasEditor?.renderStageBackground()" />
+      </div>
+    </div>
+
+    <!-- MEDIA BACKGROUND DINAMIS SESUAI TIPE -->
+    <div id="bg-image-field" class="cms-field" style="display:<%= ['image', 'gif'].includes(formEvent.home_screen.background_type) ? 'flex' : 'none' %>;">
+      <label for="home-bg-image-url">URL Wallpaper Gambar / Animated GIF</label>
+      <div class="upload-row">
+        <input type="url" id="home-bg-image-url" name="home_bg_image_url" placeholder="https://ik.imagekit.io/..." value="<%= formEvent.home_screen.background_image_url %>" oninput="window.EventCanvasEditor?.renderStageBackground()" />
+        <button type="button" class="upload-trigger-btn" onclick="triggerDirectUpload('home-bg-image-url', 'event-home-bg', 'image/*')">
+          <i class="ri-upload-cloud-2-line"></i> Upload Gambar/GIF
+        </button>
+      </div>
+    </div>
+
+    <div id="bg-video-field" class="cms-field" style="display:<%= formEvent.home_screen.background_type === 'video' ? 'flex' : 'none' %>;">
+      <label for="home-bg-video-url">URL Video Background Looping (MP4 disarankan &lt; 15 MB agar ringan di tablet)</label>
+      <div class="upload-row">
+        <input type="url" id="home-bg-video-url" name="home_bg_video_url" placeholder="https://ik.imagekit.io/.../loop.mp4" value="<%= formEvent.home_screen.background_video_url %>" oninput="window.EventCanvasEditor?.renderStageBackground()" />
+        <button type="button" class="upload-trigger-btn" onclick="triggerDirectUpload('home-bg-video-url', 'event-home-video', 'video/mp4,video/*')">
+          <i class="ri-video-upload-line"></i> Upload Video MP4
+        </button>
+      </div>
+    </div>
+
+    <div id="bg-livecam-field" style="display:<%= formEvent.home_screen.background_type === 'live_camera' ? 'block' : 'none' %>; margin-bottom:12px;">
+      <label class="cms-check-row">
+        <input type="checkbox" id="home-live-camera-mirrored" name="home_live_camera_mirrored" value="1" <%= formEvent.home_screen.live_camera_mirrored !== false ? 'checked' : '' %> onchange="window.EventCanvasEditor?.renderStageBackground()" />
+        <span>Mirror Live Camera DSLR di HomeScreen (Tampilan Selfie Natural)</span>
+      </label>
+    </div>
+
+    <!-- KANVAS DRAG & DROP + PANEL INSPECTOR -->
+    <div class="builder-grid">
+      <div>
+        <div class="builder-toolbar">
+          <button type="button" class="ev-tool-btn" onclick="window.EventCanvasEditor?.addCustomText()">
+            <i class="ri-text"></i> + Teks Custom
+          </button>
+          <button type="button" class="ev-tool-btn" onclick="window.EventCanvasEditor?.addCustomSticker('')">
+            <i class="ri-image-add-line"></i> + Stiker / Gambar
+          </button>
+          <button type="button" class="ev-tool-btn" onclick="window.EventCanvasEditor?.resetDefaultLayout()">
+            <i class="ri-refresh-line"></i> Reset Posisi Default
+          </button>
+          <span style="font-size:11.5px; color:#64748b; font-weight:700; margin-left:auto;">
+            Klik elemen untuk edit &bull; Seret untuk pindah &bull; Tarik titik sudut untuk ubah ukuran
+          </span>
         </div>
 
-        <% const selectedSet = new Set(formEvent.frames_config.selected_frame_ids || []); %>
-        <div id="frame-picker-panel" style="display:<%= formEvent.frames_config.mode === 'selected' ? 'block' : 'none' %>;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-            <strong style="font-size:12.5px;">Frame Strip 4R (<%= stripFrames.length %> tersedia)</strong>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="ev-sm-btn" style="background:#e2e8f0; color:#0f172a;" onclick="setAllFramesChecked('strip', true)">Pilih Semua Strip</button>
-              <button type="button" class="ev-sm-btn" style="background:#f1f5f9; color:#475569;" onclick="setAllFramesChecked('strip', false)">Kosongkan</button>
-            </div>
+        <div class="ev-canvas-stage" id="ev-canvas-stage">
+          <video id="ev-stage-bg-video" class="ev-stage-media" autoplay loop muted playsinline style="display:none;"></video>
+          <img id="ev-stage-bg-img" class="ev-stage-media" alt="BG" style="display:none;" />
+          <div id="ev-stage-livecam-mock" class="ev-stage-livecam-mock">
+            <i class="ri-camera-lens-fill" style="font-size:44px; color:#38bdf8;"></i>
+            <strong style="color:#fff; font-size:14px;">LIVE DSLR CAMERA FEED</strong>
+            <span id="ev-livecam-mirror-status" style="font-size:11.5px;">Mirror: ON (Selfie)</span>
           </div>
-          <div class="frame-pick-grid">
-            <% stripFrames.forEach(function(f) { const key = 'strip:' + f.original_id; %>
-              <label class="frame-pick-card">
-                <img src="<%= f.url %>" alt="Strip <%= f.original_id %>" loading="lazy" />
-                <span class="frame-pick-label">
-                  <input type="checkbox" class="chk-frame-strip" name="selected_frame_ids" value="<%= key %>" <%= selectedSet.has(key) ? 'checked' : '' %> />
-                  Strip #<%= f.original_id %>
-                </span>
-              </label>
-            <% }) %>
-          </div>
-
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:16px 0 8px;">
-            <strong style="font-size:12.5px;">Frame Newspaper A4 (<%= newsFrames.length %> tersedia)</strong>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="ev-sm-btn" style="background:#e2e8f0; color:#0f172a;" onclick="setAllFramesChecked('news', true)">Pilih Semua News</button>
-              <button type="button" class="ev-sm-btn" style="background:#f1f5f9; color:#475569;" onclick="setAllFramesChecked('news', false)">Kosongkan</button>
-            </div>
-          </div>
-          <div class="frame-pick-grid">
-            <% newsFrames.forEach(function(f) { const key = 'news:' + f.original_id; %>
-              <label class="frame-pick-card">
-                <img src="<%= f.digital_url || f.url %>" alt="News <%= f.original_id %>" loading="lazy" />
-                <span class="frame-pick-label">
-                  <input type="checkbox" class="chk-frame-news" name="selected_frame_ids" value="<%= key %>" <%= selectedSet.has(key) ? 'checked' : '' %> />
-                  News #<%= f.original_id %>
-                </span>
-              </label>
-            <% }) %>
-          </div>
+          <div id="ev-stage-overlay" class="ev-stage-overlay"></div>
+          <div id="ev-snap-v" class="ev-snap-v"></div>
+          <div id="ev-snap-h" class="ev-snap-h"></div>
+          <div id="ev-canvas-elements-layer" class="ev-canvas-elements-layer"></div>
         </div>
       </div>
 
-      <!-- 3. CUSTOM HOMESCREEN TABLET -->
-      <div class="cms-card">
-        <h2 class="cms-card-title">
-          <i class="ri-tablet-fill" style="color:#0ea5e9;"></i>
-          3. Kustomisasi Tampilan HomeScreen Tablet
-        </h2>
-
-        <div class="cms-grid-3">
-          <div class="cms-field">
-            <label>Layout HomeScreen</label>
-            <select name="home_layout_preset" id="home-layout-preset" onchange="updateLivePreviews()">
-              <option value="classic" <%= formEvent.home_screen.layout_preset === 'classic' ? 'selected' : '' %>>Classic Photobinc</option>
-              <option value="centered_hero" <%= formEvent.home_screen.layout_preset === 'centered_hero' ? 'selected' : '' %>>Centered Hero (Wedding/Event)</option>
-              <option value="minimal_poster" <%= formEvent.home_screen.layout_preset === 'minimal_poster' ? 'selected' : '' %>>Minimal Full Poster</option>
-            </select>
-          </div>
-          <div class="cms-field">
-            <label>Tipe Background Home</label>
-            <select name="home_bg_type" id="home-bg-type" onchange="updateLivePreviews()">
-              <option value="color" <%= formEvent.home_screen.background_type === 'color' ? 'selected' : '' %>>Warna Solid Tema</option>
-              <option value="gradient" <%= formEvent.home_screen.background_type === 'gradient' ? 'selected' : '' %>>Gradasi Warna Tema</option>
-              <option value="image" <%= formEvent.home_screen.background_type === 'image' ? 'selected' : '' %>>Gambar Wallpaper Custom</option>
-            </select>
-          </div>
-          <div class="cms-field">
-            <label>Gelap Overlay Wallpaper (0 – 0.9)</label>
-            <input type="number" step="0.05" min="0" max="0.9" id="home-bg-overlay" name="home_bg_overlay" value="<%= formEvent.home_screen.background_overlay_opacity %>" oninput="updateLivePreviews()" />
-          </div>
+      <div class="ev-side-panel">
+        <div>
+          <strong style="font-size:12px; color:#334155; display:block; margin-bottom:6px;">
+            <i class="ri-stack-line"></i> Daftar Layer Elemen (Klik mata untuk tampil/sembunyi)
+          </strong>
+          <div class="ev-layer-list" id="ev-layer-list"></div>
         </div>
 
+        <div class="ev-insp-box">
+          <div id="ev-inspector-empty" style="font-size:12.5px; color:#64748b; text-align:center; padding:18px 8px;">
+            Klik salah satu elemen di kanvas sebelah kiri untuk mengedit teks, font, warna, dan ukurannya.
+          </div>
+          <div id="ev-inspector-body" style="display:none;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FIELD SINKRON TEKS BAWAAN (Untuk Preset Classic / Centered Hero / Minimal Poster) -->
+    <details style="margin-top:14px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px;">
+      <summary style="font-size:12.5px; font-weight:800; color:#334155; cursor:pointer;">
+        Edit Cepat Teks &amp; Logo Bawaan (Tersinkron Otomatis dengan Kanvas)
+      </summary>
+      <div style="margin-top:12px;">
         <div class="cms-grid-2">
           <div class="cms-field">
-            <label>Logo Event / Klien (PNG transparan disarankan)</label>
+            <label>Logo Event / Klien</label>
             <div class="upload-row">
-              <input type="url" id="home-logo-url" name="home_logo_url" placeholder="https://ik.imagekit.io/..." value="<%= formEvent.home_screen.logo_url %>" oninput="updateLivePreviews()" />
-              <button type="button" class="upload-trigger-btn" onclick="triggerImageKitUpload('home-logo-url', 'event-logo')">
+              <input type="url" id="home-logo-url" name="home_logo_url" value="<%= formEvent.home_screen.logo_url %>" oninput="window.EventCanvasEditor?.syncFromClassicField('logo', 'image_url', this.value)" />
+              <button type="button" class="upload-trigger-btn" onclick="triggerDirectUpload('home-logo-url', 'event-logo', 'image/*')">
                 <i class="ri-upload-cloud-2-line"></i> Upload
               </button>
             </div>
           </div>
-          <div class="cms-field">
-            <label>Wallpaper Background HomeScreen</label>
-            <div class="upload-row">
-              <input type="url" id="home-bg-image-url" name="home_bg_image_url" placeholder="https://ik.imagekit.io/..." value="<%= formEvent.home_screen.background_image_url %>" oninput="updateLivePreviews()" />
-              <button type="button" class="upload-trigger-btn" onclick="triggerImageKitUpload('home-bg-image-url', 'event-home-bg')">
-                <i class="ri-upload-cloud-2-line"></i> Upload
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="cms-grid-2">
           <div class="cms-field">
             <label>Teks Badge Atas</label>
-            <input type="text" id="home-badge-text" name="home_badge_text" value="<%= formEvent.home_screen.badge_text %>" oninput="updateLivePreviews()" />
+            <input type="text" id="home-badge-text" name="home_badge_text" value="<%= formEvent.home_screen.badge_text %>" oninput="window.EventCanvasEditor?.syncFromClassicField('badge', 'text', this.value)" />
           </div>
+        </div>
+
+        <div class="cms-grid-2">
           <div class="cms-field">
             <label>Judul Utama HomeScreen</label>
-            <input type="text" id="home-title-text" name="home_title_text" value="<%= formEvent.home_screen.title_text %>" oninput="updateLivePreviews()" />
+            <input type="text" id="home-title-text" name="home_title_text" value="<%= formEvent.home_screen.title_text %>" oninput="window.EventCanvasEditor?.syncFromClassicField('title', 'text', this.value)" />
+          </div>
+          <div class="cms-field">
+            <label>Subjudul</label>
+            <input type="text" id="home-subtitle-text" name="home_subtitle_text" value="<%= formEvent.home_screen.subtitle_text %>" oninput="window.EventCanvasEditor?.syncFromClassicField('subtitle', 'text', this.value)" />
           </div>
         </div>
 
         <div class="cms-grid-3">
           <div class="cms-field">
-            <label>Subjudul</label>
-            <input type="text" id="home-subtitle-text" name="home_subtitle_text" value="<%= formEvent.home_screen.subtitle_text %>" oninput="updateLivePreviews()" />
+            <label>Teks Tombol Mulai (CTA)</label>
+            <input type="text" id="home-cta-text" name="home_cta_text" value="<%= formEvent.home_screen.cta_button_text %>" oninput="window.EventCanvasEditor?.syncFromClassicField('cta_button', 'text', this.value)" />
           </div>
           <div class="cms-field">
-            <label>Teks Tombol Mulai (CTA)</label>
-            <input type="text" id="home-cta-text" name="home_cta_text" value="<%= formEvent.home_screen.cta_button_text %>" oninput="updateLivePreviews()" />
+            <label>Teks Tombol Cermin</label>
+            <input type="text" id="home-mirror-btn-text" name="home_mirror_btn_text" value="<%= formEvent.home_screen.mirror_button_text %>" oninput="window.EventCanvasEditor?.syncFromClassicField('mirror_button', 'text', this.value)" />
           </div>
           <div class="cms-field">
             <label>Teks Footer Home</label>
-            <input type="text" id="home-footer-text" name="home_footer_text" value="<%= formEvent.home_screen.footer_text %>" oninput="updateLivePreviews()" />
+            <input type="text" id="home-footer-text" name="home_footer_text" value="<%= formEvent.home_screen.footer_text %>" oninput="window.EventCanvasEditor?.syncFromClassicField('footer', 'text', this.value)" />
           </div>
         </div>
 
-        <label class="cms-check-row">
-          <input type="checkbox" id="home-show-badge" name="home_show_event_badge" value="1" <%= formEvent.home_screen.show_event_badge ? 'checked' : '' %> onchange="updateLivePreviews()" />
-          <span>Tampilkan Badge Teks Atas di HomeScreen</span>
-        </label>
-      </div>
-
-      <!-- 4. MOODBOARD & TEMA SEMUA HALAMAN TABLET -->
-      <div class="cms-card">
-        <h2 class="cms-card-title">
-          <i class="ri-palette-fill" style="color:#f59e0b;"></i>
-          4. Moodboard &amp; Tema Seluruh Halaman Tablet
-        </h2>
-
-        <label style="font-size:12px; font-weight:800; color:#475569; display:block; margin-bottom:8px;">
-          Pilih Preset Tema Siap Pakai (1-klik isi palet Tablet + Download):
-        </label>
-        <div class="preset-bar">
-          <% Object.keys(themePresets).forEach(function(key) { const p = themePresets[key]; %>
-            <button type="button" class="preset-chip" onclick="applyThemePreset('<%= key %>')">
-              <span class="preset-dots">
-                <span class="preset-dot" style="background:<%= p.tablet_theme.bg_primary %>;"></span>
-                <span class="preset-dot" style="background:<%= p.tablet_theme.accent_primary %>;"></span>
-                <span class="preset-dot" style="background:<%= p.tablet_theme.surface_card %>;"></span>
-              </span>
-              <%= p.label %>
-            </button>
-          <% }) %>
-        </div>
-
-        <input type="hidden" id="tablet-preset-key" name="tablet_preset_key" value="<%= formEvent.tablet_theme.preset_key %>" />
-
-        <div class="cms-grid-3">
-          <div class="cms-field">
-            <label>Pasangan Font Tablet</label>
-            <select name="tablet_font_preset" id="tablet-font-preset">
-              <option value="playful" <%= formEvent.tablet_theme.font_preset === 'playful' ? 'selected' : '' %>>Playful Studio (Default)</option>
-              <option value="elegant" <%= formEvent.tablet_theme.font_preset === 'elegant' ? 'selected' : '' %>>Elegant Wedding Serif</option>
-              <option value="minimal" <%= formEvent.tablet_theme.font_preset === 'minimal' ? 'selected' : '' %>>Clean Minimalist Sans</option>
-              <option value="festival" <%= formEvent.tablet_theme.font_preset === 'festival' ? 'selected' : '' %>>Bold Festival Display</option>
-              <option value="retro" <%= formEvent.tablet_theme.font_preset === 'retro' ? 'selected' : '' %>>Retro Y2K Mono</option>
-            </select>
-          </div>
-          <div class="cms-field">
-            <label>Radius Tombol (px)</label>
-            <input type="number" id="tablet-btn-radius" name="tablet_button_radius" min="4" max="36" value="<%= formEvent.tablet_theme.button_radius %>" oninput="updateLivePreviews()" />
-          </div>
-          <div class="cms-field">
-            <label>Radius Kartu (px)</label>
-            <input type="number" id="tablet-card-radius" name="tablet_card_radius" min="4" max="36" value="<%= formEvent.tablet_theme.card_radius %>" oninput="updateLivePreviews()" />
-          </div>
-        </div>
-
-        <div class="color-grid" style="margin-bottom:14px;">
-          <%
-            const tabletColors = [
-              { id: 'tablet_bg_primary', label: 'BG Utama', val: formEvent.tablet_theme.bg_primary },
-              { id: 'tablet_bg_secondary', label: 'BG Sekunder', val: formEvent.tablet_theme.bg_secondary },
-              { id: 'tablet_surface_card', label: 'Kartu/Panel', val: formEvent.tablet_theme.surface_card },
-              { id: 'tablet_text_on_dark', label: 'Teks di BG Gelap', val: formEvent.tablet_theme.text_on_dark },
-              { id: 'tablet_text_on_surface', label: 'Teks di Kartu', val: formEvent.tablet_theme.text_on_surface },
-              { id: 'tablet_text_muted', label: 'Teks Redup', val: formEvent.tablet_theme.text_muted },
-              { id: 'tablet_accent_primary', label: 'Aksen Utama', val: formEvent.tablet_theme.accent_primary },
-              { id: 'tablet_accent_secondary', label: 'Aksen Kedua', val: formEvent.tablet_theme.accent_secondary },
-              { id: 'tablet_accent_success', label: 'Tombol Sukses', val: formEvent.tablet_theme.accent_success },
-              { id: 'tablet_border_color', label: 'Warna Border', val: formEvent.tablet_theme.border_color },
-            ];
-            tabletColors.forEach(function(c) {
-          %>
-            <label class="color-box">
-              <input type="color" id="col-<%= c.id %>" name="<%= c.id %>" value="<%= c.val %>" oninput="onColorChange(this)" />
-              <div class="color-box-meta">
-                <span><%= c.label %></span>
-                <code id="hex-<%= c.id %>"><%= c.val %></code>
-              </div>
-            </label>
-          <% }) %>
-        </div>
-
-        <div class="cms-field" style="margin-bottom:0;">
-          <label>Background Gambar Global Halaman Lain di Tablet (opsional)</label>
-          <div class="upload-row">
-            <input type="url" id="tablet-global-bg-url" name="tablet_global_bg_image_url" placeholder="Kosongkan untuk pakai warna BG Utama" value="<%= formEvent.tablet_theme.global_bg_image_url %>" />
-            <button type="button" class="upload-trigger-btn" onclick="triggerImageKitUpload('tablet-global-bg-url', 'event-global-bg')">
-              <i class="ri-upload-cloud-2-line"></i> Upload
-            </button>
-          </div>
+        <div class="cms-grid-2">
+          <label class="cms-check-row">
+            <input type="checkbox" id="home-show-badge" name="home_show_event_badge" value="1" <%= formEvent.home_screen.show_event_badge ? 'checked' : '' %> onchange="window.EventCanvasEditor?.syncFromClassicField('badge', 'visible', this.checked)" />
+            <span>Tampilkan Badge Atas</span>
+          </label>
+          <label class="cms-check-row">
+            <input type="checkbox" id="home-show-mirror-btn" name="home_show_mirror_btn" value="1" <%= formEvent.home_screen.show_mirror_button !== false ? 'checked' : '' %> onchange="window.EventCanvasEditor?.syncFromClassicField('mirror_button', 'visible', this.checked)" />
+            <span>Tampilkan Tombol Cermin di HomeScreen</span>
+          </label>
         </div>
       </div>
+    </details>
+  </div>
 
-      <!-- 5. BRANDING HALAMAN DOWNLOAD CLIENT -->
-      <div class="cms-card">
-        <h2 class="cms-card-title">
-          <i class="ri-smartphone-fill" style="color:#10b981;"></i>
-          5. Kustomisasi Halaman Download Client (QR Galeri)
-        </h2>
+  <!-- 4. MOODBOARD & TEMA SEMUA HALAMAN TABLET -->
+  <div class="cms-card">
+    <h2 class="cms-card-title">
+      <span><i class="ri-palette-fill" style="color:#f59e0b;"></i> 4. Moodboard &amp; Tema Seluruh Halaman Tablet</span>
+    </h2>
 
+    <label style="font-size:12px; font-weight:800; color:#475569; display:block; margin-bottom:8px;">
+      Pilih Preset Tema Siap Pakai (1-klik isi palet Kanvas + Tablet + Halaman Download):
+    </label>
+    <div class="preset-bar">
+      <% Object.keys(themePresets).forEach(function(key) { const p = themePresets[key]; %>
+        <button type="button" class="preset-chip" onclick="applyThemePreset('<%= key %>')">
+          <span class="preset-dots">
+            <span class="preset-dot" style="background:<%= p.tablet_theme.bg_primary %>;"></span>
+            <span class="preset-dot" style="background:<%= p.tablet_theme.accent_primary %>;"></span>
+            <span class="preset-dot" style="background:<%= p.tablet_theme.surface_card %>;"></span>
+          </span>
+          <%= p.label %>
+        </button>
+      <% }) %>
+    </div>
+
+    <input type="hidden" id="tablet-preset-key" name="tablet_preset_key" value="<%= formEvent.tablet_theme.preset_key %>" />
+
+    <div class="cms-grid-3">
+      <div class="cms-field">
+        <label>Pasangan Font Layar Lain</label>
+        <select name="tablet_font_preset" id="tablet-font-preset">
+          <option value="playful" <%= formEvent.tablet_theme.font_preset === 'playful' ? 'selected' : '' %>>Playful (Permanent Marker + Kalam)</option>
+          <option value="elegant" <%= formEvent.tablet_theme.font_preset === 'elegant' ? 'selected' : '' %>>Elegant (Serif + Plus Jakarta Sans)</option>
+          <option value="minimal" <%= formEvent.tablet_theme.font_preset === 'minimal' ? 'selected' : '' %>>Minimalist (Outfit + Plus Jakarta Sans)</option>
+          <option value="festival" <%= formEvent.tablet_theme.font_preset === 'festival' ? 'selected' : '' %>>Festival (Permanent Marker + Outfit)</option>
+          <option value="retro" <%= formEvent.tablet_theme.font_preset === 'retro' ? 'selected' : '' %>>Retro Y2K (Monospace + Outfit)</option>
+        </select>
+      </div>
+      <div class="cms-field">
+        <label>Radius Tombol (px)</label>
+        <input type="number" id="tablet-btn-radius" name="tablet_button_radius" min="4" max="36" value="<%= formEvent.tablet_theme.button_radius %>" />
+      </div>
+      <div class="cms-field">
+        <label>Radius Kartu (px)</label>
+        <input type="number" id="tablet-card-radius" name="tablet_card_radius" min="4" max="36" value="<%= formEvent.tablet_theme.card_radius %>" />
+      </div>
+    </div>
+
+    <div class="color-grid" style="margin-bottom:14px;">
+      <%
+        const tabletColors = [
+          { id: 'tablet_bg_primary', label: 'BG Utama', val: formEvent.tablet_theme.bg_primary },
+          { id: 'tablet_bg_secondary', label: 'BG Sekunder', val: formEvent.tablet_theme.bg_secondary },
+          { id: 'tablet_surface_card', label: 'Kartu/Panel', val: formEvent.tablet_theme.surface_card },
+          { id: 'tablet_text_on_dark', label: 'Teks di BG Gelap', val: formEvent.tablet_theme.text_on_dark },
+          { id: 'tablet_text_on_surface', label: 'Teks di Kartu', val: formEvent.tablet_theme.text_on_surface },
+          { id: 'tablet_text_muted', label: 'Teks Redup', val: formEvent.tablet_theme.text_muted },
+          { id: 'tablet_accent_primary', label: 'Aksen Utama', val: formEvent.tablet_theme.accent_primary },
+          { id: 'tablet_accent_secondary', label: 'Aksen Kedua', val: formEvent.tablet_theme.accent_secondary },
+          { id: 'tablet_accent_success', label: 'Tombol Sukses', val: formEvent.tablet_theme.accent_success },
+          { id: 'tablet_border_color', label: 'Warna Border', val: formEvent.tablet_theme.border_color },
+        ];
+        tabletColors.forEach(function(c) {
+      %>
+        <label class="color-box">
+          <input type="color" id="col-<%= c.id %>" name="<%= c.id %>" value="<%= c.val %>" oninput="onColorChange(this)" />
+          <div class="color-box-meta">
+            <span><%= c.label %></span>
+            <code id="hex-<%= c.id %>"><%= c.val %></code>
+          </div>
+        </label>
+      <% }) %>
+    </div>
+
+    <div class="cms-field" style="margin-bottom:0;">
+      <label>Background Gambar Global Halaman Lain di Tablet (opsional)</label>
+      <div class="upload-row">
+        <input type="url" id="tablet-global-bg-url" name="tablet_global_bg_image_url" placeholder="Kosongkan untuk pakai warna BG Utama" value="<%= formEvent.tablet_theme.global_bg_image_url %>" />
+        <button type="button" class="upload-trigger-btn" onclick="triggerDirectUpload('tablet-global-bg-url', 'event-global-bg', 'image/*')">
+          <i class="ri-upload-cloud-2-line"></i> Upload
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. BRANDING HALAMAN DOWNLOAD CLIENT -->
+  <div class="cms-card">
+    <h2 class="cms-card-title">
+      <span><i class="ri-smartphone-fill" style="color:#10b981;"></i> 5. Kustomisasi Halaman Download Client (QR Galeri)</span>
+    </h2>
+
+    <div class="dl-split">
+      <div>
         <div class="cms-grid-2">
           <div class="cms-field">
             <label>Judul Brand di Topbar Galeri</label>
-            <input type="text" id="dl-brand-title" name="dl_brand_title" value="<%= formEvent.download_theme.brand_title %>" oninput="updateLivePreviews()" />
+            <input type="text" id="dl-brand-title" name="dl_brand_title" value="<%= formEvent.download_theme.brand_title %>" oninput="updateDownloadPreview()" />
           </div>
           <div class="cms-field">
             <label>Subjudul Topbar Galeri</label>
-            <input type="text" id="dl-brand-subtitle" name="dl_brand_subtitle" value="<%= formEvent.download_theme.brand_subtitle %>" oninput="updateLivePreviews()" />
+            <input type="text" id="dl-brand-subtitle" name="dl_brand_subtitle" value="<%= formEvent.download_theme.brand_subtitle %>" oninput="updateDownloadPreview()" />
           </div>
         </div>
 
         <div class="cms-field">
           <label>Avatar / Logo Kecil Galeri</label>
           <div class="upload-row">
-            <input type="url" id="dl-avatar-url" name="dl_avatar_url" placeholder="Kosongkan untuk pakai logo Photobinc" value="<%= formEvent.download_theme.avatar_url %>" oninput="updateLivePreviews()" />
-            <button type="button" class="upload-trigger-btn" onclick="triggerImageKitUpload('dl-avatar-url', 'event-dl-avatar')">
+            <input type="url" id="dl-avatar-url" name="dl_avatar_url" placeholder="Kosongkan untuk pakai logo Photobinc" value="<%= formEvent.download_theme.avatar_url %>" oninput="updateDownloadPreview()" />
+            <button type="button" class="upload-trigger-btn" onclick="triggerDirectUpload('dl-avatar-url', 'event-dl-avatar', 'image/*')">
               <i class="ri-upload-cloud-2-line"></i> Upload
             </button>
           </div>
@@ -632,7 +810,7 @@
         <div class="cms-grid-2">
           <div class="cms-field">
             <label>Handle Instagram (mis. @brandklien)</label>
-            <input type="text" id="dl-ig-handle" name="dl_instagram_handle" value="<%= formEvent.download_theme.instagram_handle %>" oninput="updateLivePreviews()" />
+            <input type="text" id="dl-ig-handle" name="dl_instagram_handle" value="<%= formEvent.download_theme.instagram_handle %>" oninput="updateDownloadPreview()" />
           </div>
           <div class="cms-field">
             <label>URL Link Instagram</label>
@@ -643,17 +821,17 @@
         <div class="cms-grid-2">
           <div class="cms-field">
             <label>Hashtag Footer</label>
-            <input type="text" id="dl-hashtag" name="dl_hashtag_text" value="<%= formEvent.download_theme.hashtag_text %>" oninput="updateLivePreviews()" />
+            <input type="text" id="dl-hashtag" name="dl_hashtag_text" value="<%= formEvent.download_theme.hashtag_text %>" oninput="updateDownloadPreview()" />
           </div>
           <div class="cms-field">
             <label>Teks Ajakan Footer</label>
-            <input type="text" id="dl-footer-note" name="dl_footer_note" value="<%= formEvent.download_theme.footer_note %>" oninput="updateLivePreviews()" />
+            <input type="text" id="dl-footer-note" name="dl_footer_note" value="<%= formEvent.download_theme.footer_note %>" oninput="updateDownloadPreview()" />
           </div>
         </div>
 
         <div class="cms-field">
           <label>Pesan Sambutan Tambahan di Halaman Download (opsional)</label>
-          <input type="text" name="dl_custom_welcome_text" placeholder="Contoh: Terima kasih telah menghadiri pernikahan Rina & Dimas!" value="<%= formEvent.download_theme.custom_welcome_text %>" />
+          <input type="text" name="dl_custom_welcome_text" placeholder="Contoh: Terima kasih telah menghadiri acara kami!" value="<%= formEvent.download_theme.custom_welcome_text %>" />
         </div>
 
         <div class="color-grid" style="margin-bottom:14px;">
@@ -690,45 +868,10 @@
         </div>
       </div>
 
-      <!-- BAR SIMPAN -->
-      <div class="sticky-submit-bar">
-        <div style="font-size:13px; font-weight:700;">
-          <%= isEditing ? 'Mengedit: ' + formEvent.name : 'Menyimpan profil event baru' %>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="submit" name="activate_now" value="0" class="pb-btn pb-btn-outline">
-            <i class="ri-save-3-line"></i> Simpan Draft
-          </button>
-          <button type="submit" name="activate_now" value="1" class="pb-btn pb-btn-green">
-            <i class="ri-rocket-2-fill"></i> Simpan &amp; Aktifkan Sekarang
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- SIDEBAR LIVE PREVIEW -->
-    <div class="preview-sticky">
-      <div class="cms-card" style="margin-bottom:0;">
-        <h3 class="cms-card-title" style="font-size:14px;">
-          <i class="ri-eye-fill" style="color:#6366f1;"></i> Live Preview HomeScreen Tablet
-        </h3>
-        <div class="preview-tablet-frame" id="pv-tablet">
-          <div class="preview-tablet-overlay" id="pv-tablet-overlay"></div>
-          <div class="preview-tablet-content">
-            <img id="pv-tablet-logo" class="preview-tablet-logo" alt="Logo" />
-            <span id="pv-tablet-badge" class="preview-tablet-badge">SELF PHOTO BOOTH</span>
-            <h4 id="pv-tablet-title" class="preview-tablet-title">PHOTOBINC</h4>
-            <p id="pv-tablet-sub" class="preview-tablet-sub">Ketuk layar untuk mulai berfoto</p>
-            <div id="pv-tablet-cta" class="preview-tablet-cta">MULAI FOTO</div>
-          </div>
-          <div id="pv-tablet-footer" class="preview-tablet-footer">@photobinc</div>
-        </div>
-      </div>
-
-      <div class="cms-card" style="margin-bottom:0;">
-        <h3 class="cms-card-title" style="font-size:14px;">
-          <i class="ri-smartphone-line" style="color:#10b981;"></i> Live Preview Halaman Download HP
-        </h3>
+      <div>
+        <strong style="font-size:12px; color:#334155; display:block; margin-bottom:8px;">
+          <i class="ri-eye-fill" style="color:#10b981;"></i> Live Preview Halaman Download HP
+        </strong>
         <div class="preview-phone-frame" id="pv-phone">
           <div class="preview-phone-top" id="pv-phone-top">
             <img id="pv-phone-avatar" class="preview-phone-avatar" alt="Avatar" />
@@ -746,13 +889,34 @@
       </div>
     </div>
   </div>
+
+  <!-- BAR SIMPAN -->
+  <div class="sticky-submit-bar">
+    <div style="font-size:13px; font-weight:700;">
+      <%= isEditing ? 'Mengedit: ' + formEvent.name : 'Menyimpan profil event baru' %>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="submit" name="activate_now" value="0" class="pb-btn pb-btn-outline">
+        <i class="ri-save-3-line"></i> Simpan Draft
+      </button>
+      <button type="submit" name="activate_now" value="1" class="pb-btn pb-btn-green">
+        <i class="ri-rocket-2-fill"></i> Simpan &amp; Aktifkan Sekarang
+      </button>
+    </div>
+  </div>
 </form>
 
-<!-- Input file tersembunyi untuk Direct Upload ImageKit -->
 <input type="file" id="ik-hidden-file-input" accept="image/*" style="display:none;" />
 
 <script>
+  window.EVENT_CMS_BOOT = {
+    initialElements: <%- JSON.stringify(formEvent.home_screen.canvas_elements || []).replace(/</g, '\\u003c') %>,
+    availableFonts: <%- JSON.stringify(availableFonts).replace(/</g, '\\u003c') %>,
+  };
+
   const THEME_PRESETS = <%- JSON.stringify(themePresets).replace(/</g, '\\u003c') %>;
+  const GLOBAL_STRIP_COUNT = <%= Number(activeStripCount || 0) %>;
+  const GLOBAL_NEWS_COUNT = <%= Number(activeNewsCount || 0) %>;
   let pendingUploadTargetId = null;
   let pendingUploadPrefix = 'event-asset';
 
@@ -764,10 +928,57 @@
   function toggleFramePicker() {
     const sel = document.getElementById('frames-mode-select');
     document.getElementById('frame-picker-panel').style.display = sel.value === 'selected' ? 'block' : 'none';
+    updateSmartFlowPreview();
   }
 
   function setAllFramesChecked(type, checked) {
-    document.querySelectorAll('.chk-frame-' + type).forEach(el => { el.checked = checked; });
+    document.querySelectorAll('.chk-frame-' + type).forEach((el) => { el.checked = checked; });
+    updateSmartFlowPreview();
+  }
+
+  function onBgTypeChange() {
+    const bgType = document.getElementById('home-bg-type').value;
+    document.getElementById('bg-image-field').style.display = ['image', 'gif'].includes(bgType) ? 'flex' : 'none';
+    document.getElementById('bg-video-field').style.display = bgType === 'video' ? 'flex' : 'none';
+    document.getElementById('bg-livecam-field').style.display = bgType === 'live_camera' ? 'block' : 'none';
+    window.EventCanvasEditor?.renderStageBackground();
+  }
+
+  function updateSmartFlowPreview() {
+    const pkg = document.getElementById('ev-allowed-pkg').value;
+    const isFree = document.getElementById('chk-free-mode').checked;
+    const framesMode = document.getElementById('frames-mode-select').value;
+
+    let stripCount = GLOBAL_STRIP_COUNT;
+    let newsCount = GLOBAL_NEWS_COUNT;
+
+    if (framesMode === 'selected') {
+      stripCount = document.querySelectorAll('.chk-frame-strip:checked').length;
+      newsCount = document.querySelectorAll('.chk-frame-news:checked').length;
+    }
+
+    const outEl = document.getElementById('smart-flow-steps-text');
+    if (!outEl) return;
+
+    if (pkg === 'both') {
+      outEl.textContent = isFree
+        ? 'Home → Pilih Paket (Strip/News) → Jika 1 desain langsung Kamera, jika >1 pilih Frame → Kamera (Gratis)'
+        : 'Home → Pilih Paket → (Voucher) → Pilih Frame (jika >1) → Pembayaran QRIS → Kamera';
+      return;
+    }
+
+    const count = pkg === 'news' ? newsCount : stripCount;
+    const label = pkg === 'news' ? 'Newspaper' : 'Strip';
+
+    if (count === 1) {
+      outEl.textContent = isFree
+        ? `Home → LANGSUNG KAMERA (${label} 1 desain & Gratis — Skip Paket, Frame, & ACC)`
+        : `Home → Qty & Pembayaran QRIS (${label} 1 desain — Skip Paket & Pilih Frame) → Kamera`;
+    } else {
+      outEl.textContent = isFree
+        ? `Home → Pilih Frame ${label} (${count} desain) → LANGSUNG KAMERA (Gratis, Skip Paket & ACC)`
+        : `Home → Pilih Frame ${label} (${count} desain) → Pembayaran QRIS → Kamera`;
+    }
   }
 
   function onColorChange(inputEl) {
@@ -776,8 +987,9 @@
     if (hexLabel) hexLabel.textContent = inputEl.value;
     if (id.startsWith('tablet_')) {
       document.getElementById('tablet-preset-key').value = 'custom';
+      window.EventCanvasEditor?.renderStageBackground();
     }
-    updateLivePreviews();
+    updateDownloadPreview();
   }
 
   function setColorField(name, val) {
@@ -794,80 +1006,20 @@
     document.getElementById('tablet-font-preset').value = preset.font_preset || 'playful';
 
     const tt = preset.tablet_theme || {};
-    Object.keys(tt).forEach(k => {
+    Object.keys(tt).forEach((k) => {
       if (k === 'button_radius') document.getElementById('tablet-btn-radius').value = tt[k];
       else if (k === 'card_radius') document.getElementById('tablet-card-radius').value = tt[k];
       else setColorField('tablet_' + k, tt[k]);
     });
 
     const dt = preset.download_theme || {};
-    Object.keys(dt).forEach(k => setColorField('dl_' + k, dt[k]));
+    Object.keys(dt).forEach((k) => setColorField('dl_' + k, dt[k]));
 
-    updateLivePreviews();
+    window.EventCanvasEditor?.applyThemeColorsToCanvas(tt);
+    updateDownloadPreview();
   }
 
-  function updateLivePreviews() {
-    const bgPrimary = document.getElementById('col-tablet_bg_primary').value;
-    const bgSecondary = document.getElementById('col-tablet_bg_secondary').value;
-    const textDark = document.getElementById('col-tablet_text_on_dark').value;
-    const accentPrimary = document.getElementById('col-tablet_accent_primary').value;
-    const accentSecondary = document.getElementById('col-tablet_accent_secondary').value;
-    const btnRadius = parseInt(document.getElementById('tablet-btn-radius').value || '24', 10);
-
-    const bgType = document.getElementById('home-bg-type').value;
-    const bgImgUrl = document.getElementById('home-bg-image-url').value.trim();
-    const overlayOp = parseFloat(document.getElementById('home-bg-overlay').value || '0.35');
-    const logoUrl = document.getElementById('home-logo-url').value.trim();
-
-    const pvTablet = document.getElementById('pv-tablet');
-    const pvOverlay = document.getElementById('pv-tablet-overlay');
-
-    if (bgType === 'image' && bgImgUrl) {
-      pvTablet.style.background = bgPrimary;
-      pvTablet.style.backgroundImage = `url('${bgImgUrl.replace(/'/g, "\\'")}')`;
-      pvOverlay.style.background = `rgba(0, 0, 0, ${Math.min(0.9, Math.max(0, overlayOp))})`;
-    } else if (bgType === 'gradient') {
-      pvTablet.style.backgroundImage = `linear-gradient(135deg, ${bgPrimary} 0%, ${bgSecondary} 100%)`;
-      pvOverlay.style.background = 'transparent';
-    } else {
-      pvTablet.style.backgroundImage = 'none';
-      pvTablet.style.background = bgPrimary;
-      pvOverlay.style.background = 'transparent';
-    }
-
-    const pvLogo = document.getElementById('pv-tablet-logo');
-    if (logoUrl) {
-      pvLogo.src = logoUrl;
-      pvLogo.style.display = 'block';
-    } else {
-      pvLogo.style.display = 'none';
-    }
-
-    const showBadge = document.getElementById('home-show-badge').checked;
-    const pvBadge = document.getElementById('pv-tablet-badge');
-    pvBadge.style.display = showBadge ? 'inline-block' : 'none';
-    pvBadge.textContent = document.getElementById('home-badge-text').value || 'SELF PHOTO BOOTH';
-    pvBadge.style.background = accentSecondary;
-    pvBadge.style.color = '#fff';
-
-    const pvTitle = document.getElementById('pv-tablet-title');
-    pvTitle.textContent = document.getElementById('home-title-text').value || 'PHOTOBINC';
-    pvTitle.style.color = textDark;
-
-    const pvSub = document.getElementById('pv-tablet-sub');
-    pvSub.textContent = document.getElementById('home-subtitle-text').value || '';
-    pvSub.style.color = textDark;
-
-    const pvCta = document.getElementById('pv-tablet-cta');
-    pvCta.textContent = document.getElementById('home-cta-text').value || 'MULAI FOTO';
-    pvCta.style.background = accentPrimary;
-    pvCta.style.borderRadius = Math.min(24, Math.max(4, Math.round(btnRadius * 0.7))) + 'px';
-
-    const pvFooter = document.getElementById('pv-tablet-footer');
-    pvFooter.textContent = document.getElementById('home-footer-text').value || '';
-    pvFooter.style.color = textDark;
-
-    // Preview Halaman Download HP
+  function updateDownloadPreview() {
     const dlBg = document.getElementById('col-dl_bg_base').value;
     const dlSurf = document.getElementById('col-dl_surface_color').value;
     const dlAcc1 = document.getElementById('col-dl_accent_primary').value;
@@ -890,22 +1042,24 @@
     document.getElementById('pv-phone-brand').textContent = document.getElementById('dl-brand-title').value || 'PHOTOBINC';
     const subTxt = document.getElementById('dl-brand-subtitle').value || 'Digital Gallery';
     const igHandle = document.getElementById('dl-ig-handle').value.trim();
-    document.getElementById('pv-phone-sub').innerHTML = subTxt + (igHandle ? ` • <span style="color:${dlAcc2}">${igHandle}</span>` : '');
+    document.getElementById('pv-phone-sub').innerHTML =
+      subTxt + (igHandle ? ` • <span style="color:${dlAcc2}">${igHandle}</span>` : '');
     document.getElementById('pv-phone-foot').textContent =
-      (document.getElementById('dl-hashtag').value || '#Photobinc') + ' • ' +
+      (document.getElementById('dl-hashtag').value || '#Photobinc') +
+      ' • ' +
       (document.getElementById('dl-footer-note').value || '');
   }
 
-  // Direct Upload Aset Event ke Primary ImageKit (/photobooth/events)
-  function triggerImageKitUpload(targetInputId, prefix) {
+  function triggerDirectUpload(targetInputId, prefix, acceptMime) {
     pendingUploadTargetId = targetInputId;
     pendingUploadPrefix = prefix;
     const fileInput = document.getElementById('ik-hidden-file-input');
+    fileInput.accept = acceptMime || 'image/*';
     fileInput.value = '';
     fileInput.click();
   }
 
-  document.getElementById('ik-hidden-file-input').addEventListener('change', async function(e) {
+  document.getElementById('ik-hidden-file-input').addEventListener('change', async function (e) {
     const file = e.target.files && e.target.files[0];
     if (!file || !pendingUploadTargetId) return;
 
@@ -939,7 +1093,12 @@
       if (!upRes.ok || !upJson.url) throw new Error(upJson.message || 'Upload ImageKit gagal');
 
       targetInput.value = upJson.url;
-      updateLivePreviews();
+      if (pendingUploadTargetId === 'home-logo-url') {
+        window.EventCanvasEditor?.syncFromClassicField('logo', 'image_url', upJson.url);
+      } else {
+        window.EventCanvasEditor?.renderStageBackground();
+      }
+      updateDownloadPreview();
     } catch (err) {
       alert('Upload gagal: ' + (err.message || err));
     } finally {
@@ -961,7 +1120,9 @@
     }
   }
 
-  updateLivePreviews();
+  updateSmartFlowPreview();
+  updateDownloadPreview();
 </script>
+<script src="/js/event-canvas-editor.js"></script>
 
 <%- include('partials/footer') %>

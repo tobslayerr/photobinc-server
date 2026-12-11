@@ -1,41 +1,56 @@
 const mongoose = require('mongoose');
 
-const EventProfileSchema = new mongoose.Schema(
+const canvasElementSchema = new mongoose.Schema(
   {
-    name: {
+    id: { type: String, required: true, trim: true },
+    type: {
       type: String,
+      enum: [
+        'badge',
+        'logo',
+        'title',
+        'subtitle',
+        'cta_button',
+        'mirror_button',
+        'footer',
+        'custom_text',
+        'custom_image',
+      ],
       required: true,
-      trim: true,
     },
-    slug: {
-      type: String,
-      required: true,
-      unique: true,
-      lowercase: true,
-      trim: true,
-    },
-    client_name: {
-      type: String,
-      default: '',
-      trim: true,
-    },
-    event_date: {
-      type: String,
-      default: '',
-      trim: true,
-    },
-    notes: {
-      type: String,
-      default: '',
-      trim: true,
-    },
-    is_active: {
-      type: Boolean,
-      default: false,
-      index: true,
-    },
+    visible: { type: Boolean, default: true },
+    // Koordinat & ukuran dalam persentase (0..100%) relatif terhadap layar tablet
+    x: { type: Number, default: 10 },
+    y: { type: Number, default: 10 },
+    w: { type: Number, default: 40 },
+    h: { type: Number, default: 12 },
+    rotation: { type: Number, default: 0, min: -45, max: 45 },
+    zIndex: { type: Number, default: 10, min: 1, max: 99 },
+    text: { type: String, default: '' },
+    image_url: { type: String, default: '', trim: true },
+    font_family: { type: String, default: 'Outfit-VariableFont_wght', trim: true },
+    font_size: { type: Number, default: 28, min: 10, max: 140 },
+    color: { type: String, default: '#FFFFFF', trim: true },
+    bg_color: { type: String, default: 'transparent', trim: true },
+    border_color: { type: String, default: 'transparent', trim: true },
+    border_width: { type: Number, default: 0, min: 0, max: 12 },
+    border_radius: { type: Number, default: 16, min: 0, max: 99 },
+    text_align: { type: String, enum: ['left', 'center', 'right'], default: 'center' },
+    opacity: { type: Number, default: 1, min: 0.05, max: 1 },
+  },
+  { _id: false }
+);
 
-    // 1. OPERASIONAL, HARGA & PAKET
+const eventProfileSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    slug: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    client_name: { type: String, default: '', trim: true },
+    event_date: { type: String, default: '', trim: true },
+    notes: { type: String, default: '', trim: true },
+    is_active: { type: Boolean, default: false, index: true },
+
+    // 1. Aturan Operasional Event (Override Global)
     operational: {
       free_mode: { type: Boolean, default: false },
       allowed_packages: {
@@ -43,67 +58,67 @@ const EventProfileSchema = new mongoose.Schema(
         enum: ['strip', 'news', 'both'],
         default: 'both',
       },
-      // Sinkronkan mode auto-print Epson saat event diaktifkan (opsional)
       sync_auto_print_mode: { type: Boolean, default: true },
       use_custom_prices: { type: Boolean, default: false },
-      price_strip: { type: Number, default: 25000 },
-      price_strip_promo: { type: Number, default: 20000 },
-      price_news: { type: Number, default: 30000 },
-      addon_strip_price: { type: Number, default: 15000 },
-      addon_news_price: { type: Number, default: 20000 },
+      price_strip: { type: Number, default: 15000, min: 0 },
+      price_strip_promo: { type: Number, default: 12000, min: 0 },
+      price_news: { type: Number, default: 20000, min: 0 },
+      addon_strip_price: { type: Number, default: 15000, min: 0 },
+      addon_news_price: { type: Number, default: 20000, min: 0 },
       max_print_qty: { type: Number, default: 10, min: 1, max: 10 },
-      // Kosongkan agar memakai QRIS global dari /admin/payment
-      custom_qris_url: { type: String, default: '' },
+      custom_qris_url: { type: String, default: '', trim: true },
       allow_vouchers: { type: Boolean, default: true },
       allow_addon_reprint: { type: Boolean, default: true },
     },
 
-    // 2. FILTER FRAME KHUSUS EVENT
+    // 2. Pengaturan Frame Khusus Event
     frames_config: {
-      // 'all' = semua frame aktif global | 'selected' = hanya frame yang dicentang di bawah
-      mode: {
-        type: String,
-        enum: ['all', 'selected'],
-        default: 'all',
-      },
-      // Simpan string _id MongoDB atau original_id frame yang diizinkan
-      selected_frame_ids: {
-        type: [String],
-        default: [],
-      },
+      mode: { type: String, enum: ['all', 'selected'], default: 'all' },
+      selected_frame_ids: { type: [String], default: [] }, // format: "strip:1", "news:2"
     },
 
-    // 3. CUSTOM HOMESCREEN TABLET
+    // 3. Kustomisasi HomeScreen Tablet + Live Background + Drag & Drop Canvas
     home_screen: {
       layout_preset: {
         type: String,
-        enum: ['classic', 'centered_hero', 'minimal_poster'],
+        enum: ['classic', 'centered_hero', 'minimal_poster', 'custom_canvas'],
         default: 'classic',
       },
-      logo_url: { type: String, default: '' },
+      logo_url: { type: String, default: '', trim: true },
       background_type: {
         type: String,
-        enum: ['color', 'gradient', 'image'],
+        enum: ['color', 'gradient', 'image', 'video', 'gif', 'live_camera'],
         default: 'color',
       },
-      background_image_url: { type: String, default: '' },
+      background_image_url: { type: String, default: '', trim: true },
+      background_video_url: { type: String, default: '', trim: true },
+      live_camera_mirrored: { type: Boolean, default: true },
       background_overlay_opacity: { type: Number, default: 0.35, min: 0, max: 0.9 },
-      badge_text: { type: String, default: 'SELF PHOTO BOOTH' },
-      title_text: { type: String, default: 'PHOTOBINC' },
-      subtitle_text: { type: String, default: 'Ketuk layar untuk mulai berfoto' },
-      cta_button_text: { type: String, default: 'MULAI FOTO' },
-      footer_text: { type: String, default: '@photobinc' },
-      show_event_badge: { type: Boolean, default: true },
+      badge_text: { type: String, default: 'SELF PHOTO BOOTH', trim: true },
+      title_text: { type: String, default: 'PHOTOBINC', trim: true },
+      subtitle_text: { type: String, default: 'Ketuk layar untuk mulai berfoto', trim: true },
+      cta_button_text: { type: String, default: 'MULAI FOTO', trim: true },
+      mirror_button_text: { type: String, default: '🪞 CERMIN SEBELUM FOTO', trim: true },
+      footer_text: { type: String, default: '@photobinc', trim: true },
+      show_event_badge: { type: Boolean, default: false },
+      show_mirror_button: { type: Boolean, default: true },
+      canvas_elements: { type: [canvasElementSchema], default: [] },
     },
 
-    // 4. MOODBOARD & TEMA SEMUA HALAMAN TABLET
+    // 4. Moodboard & Tema Seluruh Halaman Tablet
     tablet_theme: {
       preset_key: {
         type: String,
-        enum: ['photobinc_default', 'wedding_cream', 'minimal_mono', 'festival_neon', 'retro_y2k', 'custom'],
+        enum: [
+          'photobinc_default',
+          'wedding_cream',
+          'minimal_mono',
+          'festival_neon',
+          'retro_y2k',
+          'custom',
+        ],
         default: 'photobinc_default',
       },
-      // Mapping ke pasangan font yang ditanam di APK React Native
       font_preset: {
         type: String,
         enum: ['playful', 'elegant', 'minimal', 'festival', 'retro'],
@@ -121,18 +136,18 @@ const EventProfileSchema = new mongoose.Schema(
       border_color: { type: String, default: '#CBD5E1' },
       button_radius: { type: Number, default: 24, min: 4, max: 36 },
       card_radius: { type: Number, default: 28, min: 4, max: 36 },
-      global_bg_image_url: { type: String, default: '' },
+      global_bg_image_url: { type: String, default: '', trim: true },
     },
 
-    // 5. BRANDING HALAMAN DOWNLOAD CLIENT (download.ejs)
+    // 5. Branding Halaman Download Client (QR Galeri)
     download_theme: {
-      brand_title: { type: String, default: 'PHOTOBINC' },
-      brand_subtitle: { type: String, default: 'Digital Gallery' },
-      avatar_url: { type: String, default: '' },
-      instagram_handle: { type: String, default: '@photobinc' },
-      instagram_url: { type: String, default: 'https://www.instagram.com/photobinc' },
-      hashtag_text: { type: String, default: '#Photobinc' },
-      footer_note: { type: String, default: 'Tag @photobinc di Story kamu!' },
+      brand_title: { type: String, default: 'PHOTOBINC', trim: true },
+      brand_subtitle: { type: String, default: 'Digital Gallery', trim: true },
+      avatar_url: { type: String, default: '', trim: true },
+      instagram_handle: { type: String, default: '@photobinc', trim: true },
+      instagram_url: { type: String, default: 'https://www.instagram.com/photobinc', trim: true },
+      hashtag_text: { type: String, default: '#Photobinc', trim: true },
+      footer_note: { type: String, default: 'Tag @photobinc di Story kamu!', trim: true },
       bg_base: { type: String, default: '#090d16' },
       surface_color: { type: String, default: '#111827' },
       accent_primary: { type: String, default: '#ff99c8' },
@@ -141,10 +156,10 @@ const EventProfileSchema = new mongoose.Schema(
       text_main: { type: String, default: '#f8fafc' },
       show_live_ar_banner: { type: Boolean, default: true },
       show_instagram_btn: { type: Boolean, default: true },
-      custom_welcome_text: { type: String, default: '' },
+      custom_welcome_text: { type: String, default: '', trim: true },
     },
   },
   { timestamps: true }
 );
 
-module.exports = mongoose.model('EventProfile', EventProfileSchema);
+module.exports = mongoose.model('EventProfile', eventProfileSchema);
