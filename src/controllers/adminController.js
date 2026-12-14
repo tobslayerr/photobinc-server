@@ -4,11 +4,13 @@ const timezone = require('dayjs/plugin/timezone');
 dayjs.extend(utc);
 dayjs.extend(timezone);
 const path = require('path');
+const mongoose = require('mongoose');
 
 const imagekit = require('../config/imagekit');
 const Setting = require('../models/Setting');
 const Frame = require('../models/Frame');
 const Voucher = require('../models/Voucher');
+const EventProfile = require('../models/EventProfile');
 const Transaction = require('../models/Transaction');
 const MediaAsset = require('../models/MediaAsset');
 const {
@@ -18,10 +20,12 @@ const {
   testImageKitAccount,
 } = require('../services/mediaService');
 const { importFromWordPressJson, exportToWordPressJson } = require('../services/frameMapper');
+const { resolveEventEvoucherTheme, getDefaultEvoucherTheme } = require('../services/eventService');
 
 const BULAN_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const MAX_STRIP_SLOTS = (Frame.LIMITS && Frame.LIMITS.strip) || 18;
 const MAX_NEWS_SLOTS = (Frame.LIMITS && Frame.LIMITS.news) || 4;
+const MAX_BULK_VOUCHER_QTY = 1000;
 
 function toInt(val, fallback = 0) {
   const n = parseInt(val, 10);
@@ -33,6 +37,23 @@ function toFloat(val, fallback = 0) {
   const normalized = String(val).trim().replace(',', '.');
   const n = parseFloat(normalized);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : fallback;
+}
+
+function clampSheetQty(val, fallback = 1) {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(10, n);
+}
+
+function parseBoolInput(val, fallback = false) {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return val !== 0;
+  if (typeof val === 'string') {
+    const s = val.trim().toLowerCase();
+    if (['true', '1', 'yes', 'on'].includes(s)) return true;
+    if (['false', '0', 'no', 'off'].includes(s)) return false;
+  }
+  return fallback;
 }
 
 function maskSecret(str = '') {
@@ -931,26 +952,178 @@ exports.testImageKitConnection = async (req, res) => {
 };
 
 // =========================================================================
-// 5. KELOLA VOUCHER 5 DIGIT (/admin/vouchers)
+// 5. KELOLA VOUCHER, BULK 100+ & STUDIO E-VOUCHER (/admin/vouchers)
 // =========================================================================
+function generateRandomCode(len = 5) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function buildVoucherQuery(q = {}) {
+  const filter = {};
+  const eventFilter = String(q.event_id || '').trim();
+  const batchFilter = String(q.batch_id || '').trim();
+  const pkgFilter = String(q.allowed_package || '').trim().toLowerCase();
+  const statusFilter = String(q.status || '').trim().toLowerCase();
+
+  if (eventFilter === 'reguler') {
+    filter.event_id = null;
+  } else if (eventFilter && mongoose.Types.ObjectId.isValid(eventFilter)) {
+    filter.event_id = new mongoose.Types.ObjectId(eventFilter);
+  }
+
+  if (batchFilter) {
+    filter.batch_id = batchFilter;
+  }
+
+  if (['strip', 'news', 'both'].includes(pkgFilter)) {
+    filter.allowed_package = pkgFilter;
+  }
+
+  if (statusFilter === 'available') {
+    filter.$expr = { $lt: ['$usage_count', '$usage_limit'] };
+  } else if (statusFilter === 'used') {
+    filter.$expr = { $gte: ['$usage_count', '$usage_limit'] };
+  }
+
+  return filter;
+}
+
+function serializeVoucherForClient(v, globalExpiryTs = 0, globalExpiryLabel = '') {
+  const qtyStrip = clampSheetQty(v.qty_strip, 1);
+  const qtyNews = clampSheetQty(v.qty_news, 1);
+  const allowedPkg = ['strip', 'news', 'both'].includes(v.allowed_package) ? v.allowed_package : 'both';
+  const effectiveExpiryTs = Number(v.expiry_ts) > 0 ? Number(v.expiry_ts) : Number(globalExpiryTs) || 0;
+  let expiryLabel = globalExpiryLabel || 'Tidak ada batas';
+  if (Number(v.expiry_ts) > 0) {
+    const dt = dayjs.unix(Number(v.expiry_ts)).tz('Asia/Jakarta');
+    expiryLabel = `${dt.format('DD')} ${BULAN_ID[dt.month()]} ${dt.format('YYYY, HH:mm')} WIB`;
+  }
+
+  return {
+    _id: String(v._id),
+    code: v.code,
+    type: v.type === 'free' ? 'free' : 'discount',
+    allowed_package: allowedPkg,
+    amount_strip: Number(v.amount_strip || 0),
+    amount_news: Number(v.amount_news || 0),
+    qty_strip: qtyStrip,
+    strip_count: qtyStrip * 2,
+    qty_news: qtyNews,
+    event_id: v.event_id ? String(v.event_id) : '',
+    event_name: v.event_name || '',
+    batch_id: v.batch_id || '',
+    batch_label: v.batch_label || '',
+    usage_limit: Number(v.usage_limit || 1),
+    usage_count: Number(v.usage_count || 0),
+    expiry_ts: effectiveExpiryTs,
+    expiry_label: expiryLabel,
+    used_package: v.used_package || '',
+    used_at: v.used_at || '',
+    notes: v.notes || '',
+  };
+}
+
 exports.getVouchersPage = async (req, res) => {
   try {
-    const [setting, vouchers] = await Promise.all([
+    const filter = buildVoucherQuery(req.query);
+    const [setting, vouchersRaw, eventsRaw, batchStats] = await Promise.all([
       Setting.getGlobal(),
-      Voucher.find({}).sort({ createdAt: -1 }).lean(),
+      Voucher.find(filter).sort({ createdAt: -1 }).limit(1500).lean(),
+      EventProfile.find({}).sort({ is_active: -1, updatedAt: -1 }).lean(),
+      Voucher.aggregate([
+        { $match: { batch_id: { $nin: ['', null] } } },
+        {
+          $group: {
+            _id: '$batch_id',
+            batch_label: { $first: '$batch_label' },
+            event_id: { $first: '$event_id' },
+            event_name: { $first: '$event_name' },
+            allowed_package: { $first: '$allowed_package' },
+            type: { $first: '$type' },
+            qty_strip: { $first: '$qty_strip' },
+            qty_news: { $first: '$qty_news' },
+            total: { $sum: 1 },
+            used: {
+              $sum: { $cond: [{ $gte: ['$usage_count', '$usage_limit'] }, 1, 0] },
+            },
+            createdAt: { $max: '$createdAt' },
+          },
+        },
+        { $sort: { createdAt: -1 } },
+        { $limit: 50 },
+      ]),
     ]);
+
     const nowUnix = Math.floor(Date.now() / 1000);
+    const vouchers = vouchersRaw.map((v) =>
+      serializeVoucherForClient(v, setting.global_voucher_expiry_ts, setting.global_voucher_expiry_label)
+    );
+
+    const events = eventsRaw.map((ev) => ({
+      _id: String(ev._id),
+      name: ev.name,
+      slug: ev.slug,
+      is_active: Boolean(ev.is_active),
+      client_name: ev.client_name || '',
+      event_date: ev.event_date || '',
+      access_mode: ev.operational?.access_mode || (ev.operational?.voucher_only_mode ? 'voucher_only' : ev.operational?.free_mode ? 'free' : 'paid'),
+      allowed_packages: ev.operational?.allowed_packages || 'both',
+      evoucher_theme: resolveEventEvoucherTheme(ev),
+    }));
+
     return res.render('admin/vouchers', {
-      pageTitle: 'Kelola Voucher',
+      pageTitle: 'Kelola Voucher & E-Voucher',
       activeMenu: 'vouchers',
       setting,
       vouchers,
+      events,
+      defaultEvoucherTheme: getDefaultEvoucherTheme(),
+      batches: batchStats.map((b) => ({
+        batch_id: b._id,
+        batch_label: b.batch_label || b._id,
+        event_id: b.event_id ? String(b.event_id) : '',
+        event_name: b.event_name || 'Reguler',
+        allowed_package: b.allowed_package || 'both',
+        type: b.type || 'discount',
+        qty_strip: clampSheetQty(b.qty_strip, 1),
+        strip_count: clampSheetQty(b.qty_strip, 1) * 2,
+        qty_news: clampSheetQty(b.qty_news, 1),
+        total: b.total,
+        used: b.used,
+      })),
+      filters: {
+        event_id: String(req.query.event_id || ''),
+        batch_id: String(req.query.batch_id || ''),
+        allowed_package: String(req.query.allowed_package || ''),
+        status: String(req.query.status || ''),
+      },
       nowUnix,
       flashMsg: req.query.msg || '',
       flashErr: req.query.err || '',
     });
   } catch (err) {
     return res.status(500).send(`Error memuat voucher: ${err.message}`);
+  }
+};
+
+exports.getVouchersJson = async (req, res) => {
+  try {
+    const filter = buildVoucherQuery(req.query);
+    const [setting, vouchersRaw] = await Promise.all([
+      Setting.getGlobal(),
+      Voucher.find(filter).sort({ createdAt: -1 }).limit(1500).lean(),
+    ]);
+    const data = vouchersRaw.map((v) =>
+      serializeVoucherForClient(v, setting.global_voucher_expiry_ts, setting.global_voucher_expiry_label)
+    );
+    return res.json({ success: true, total: data.length, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 
@@ -975,23 +1148,40 @@ exports.saveGlobalVoucherExpiry = async (req, res) => {
   }
 };
 
-function generateRandom5Code() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 5; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return out;
-}
-
 exports.createVouchers = async (req, res) => {
   try {
     const mode = req.body.mode === 'bulk' ? 'bulk' : 'single';
     const type = req.body.type === 'free' ? 'free' : 'discount';
-    const amountStrip = type === 'free' ? 0 : toInt(req.body.amount_strip, 5000);
-    const amountNews = type === 'free' ? 0 : toInt(req.body.amount_news, 5000);
+    const rawAllowedPkg = String(req.body.allowed_package || 'both').trim().toLowerCase();
+    const allowedPackage = ['strip', 'news', 'both'].includes(rawAllowedPkg) ? rawAllowedPkg : 'both';
+
+    // Support input strip_count (kelipatan 2: 2, 4, 6...) atau qty_strip (lembar 4R: 1, 2, 3...)
+    let qtyStrip = clampSheetQty(req.body.qty_strip, 1);
+    if (req.body.strip_count !== undefined && req.body.strip_count !== '') {
+      const sc = toInt(req.body.strip_count, 2);
+      qtyStrip = clampSheetQty(Math.round(sc / 2), 1);
+    }
+    const qtyNews = clampSheetQty(req.body.qty_news, 1);
+
+    let amountStrip = type === 'free' ? 0 : Math.max(0, toInt(req.body.amount_strip, 5000));
+    let amountNews = type === 'free' ? 0 : Math.max(0, toInt(req.body.amount_news, 5000));
+    if (allowedPackage === 'strip') amountNews = 0;
+    if (allowedPackage === 'news') amountStrip = 0;
+
     const usageLimit = Math.max(1, toInt(req.body.usage_limit, 1));
     const notes = String(req.body.notes || '').trim();
+    const batchLabelInput = String(req.body.batch_label || '').trim();
+
+    let eventId = null;
+    let eventName = '';
+    const rawEventId = String(req.body.event_id || '').trim();
+    if (rawEventId && rawEventId !== 'reguler' && mongoose.Types.ObjectId.isValid(rawEventId)) {
+      const ev = await EventProfile.findById(rawEventId).select('name').lean();
+      if (ev) {
+        eventId = ev._id;
+        eventName = ev.name || '';
+      }
+    }
 
     let customExpiryTs = 0;
     if (req.body.custom_expiry_iso) {
@@ -1006,8 +1196,15 @@ exports.createVouchers = async (req, res) => {
       await Voucher.create({
         code,
         type,
+        allowed_package: allowedPackage,
         amount_strip: amountStrip,
         amount_news: amountNews,
+        qty_strip: qtyStrip,
+        qty_news: qtyNews,
+        event_id: eventId,
+        event_name: eventName,
+        batch_id: '',
+        batch_label: batchLabelInput,
         usage_limit: usageLimit,
         expiry_ts: customExpiryTs,
         notes,
@@ -1015,27 +1212,80 @@ exports.createVouchers = async (req, res) => {
       return res.redirect('/admin/vouchers?msg=' + encodeURIComponent(`Voucher ${code} berhasil dibuat!`));
     }
 
-    const qty = Math.min(100, Math.max(1, toInt(req.body.qty, 10)));
-    const prefix = String(req.body.prefix || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const createdCodes = [];
+    // BULK GENERATE (Mendukung 1 s/d 1000 kode dengan insertMany super cepat)
+    const qty = Math.min(MAX_BULK_VOUCHER_QTY, Math.max(1, toInt(req.body.qty, 100)));
+    const prefix = String(req.body.prefix || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    const batchId = `B${dayjs().tz('Asia/Jakarta').format('YYMMDDHHmmss')}`;
+    const batchLabel =
+      batchLabelInput ||
+      `${eventName || 'Reguler'} • ${allowedPackage.toUpperCase()} (${qty}x)`;
 
-    for (let attempt = 0; attempt < qty * 4 && createdCodes.length < qty; attempt++) {
-      const code = prefix ? `${prefix}${generateRandom5Code().slice(0, Math.max(2, 5 - prefix.length))}` : generateRandom5Code();
-      try {
-        await Voucher.create({
+    const randomLen = prefix ? (qty > 300 ? 5 : 4) : (qty > 300 ? 6 : 5);
+    const uniqueCandidates = new Set();
+    const docsToInsert = [];
+
+    for (let round = 0; round < 6 && docsToInsert.length < qty; round++) {
+      const needed = qty - docsToInsert.length;
+      const roundSet = new Set();
+      let safety = 0;
+      while (roundSet.size < needed + 25 && safety < (needed + 25) * 6) {
+        safety++;
+        const rawRand = generateRandomCode(randomLen);
+        const code = prefix ? `${prefix}-${rawRand}` : rawRand;
+        if (!uniqueCandidates.has(code)) {
+          roundSet.add(code);
+        }
+      }
+
+      const candidateList = Array.from(roundSet);
+      if (candidateList.length === 0) break;
+
+      const existingDocs = await Voucher.find({ code: { $in: candidateList } }).select('code').lean();
+      const existingSet = new Set(existingDocs.map((d) => d.code));
+
+      for (const code of candidateList) {
+        if (docsToInsert.length >= qty) break;
+        if (existingSet.has(code) || uniqueCandidates.has(code)) continue;
+        uniqueCandidates.add(code);
+        docsToInsert.push({
           code,
           type,
+          allowed_package: allowedPackage,
           amount_strip: amountStrip,
           amount_news: amountNews,
+          qty_strip: qtyStrip,
+          qty_news: qtyNews,
+          event_id: eventId,
+          event_name: eventName,
+          batch_id: batchId,
+          batch_label: batchLabel,
           usage_limit: usageLimit,
+          usage_count: 0,
           expiry_ts: customExpiryTs,
           notes,
         });
-        createdCodes.push(code);
-      } catch (_) {}
+      }
     }
 
-    return res.redirect('/admin/vouchers?msg=' + encodeURIComponent(`${createdCodes.length} kode voucher berhasil digenerate!`));
+    let insertedCount = 0;
+    if (docsToInsert.length > 0) {
+      try {
+        const inserted = await Voucher.insertMany(docsToInsert, { ordered: false });
+        insertedCount = inserted.length;
+      } catch (bulkErr) {
+        insertedCount = Array.isArray(bulkErr?.insertedDocs)
+          ? bulkErr.insertedDocs.length
+          : docsToInsert.length;
+      }
+    }
+
+    const qs = new URLSearchParams({
+      batch_id: batchId,
+      msg: `${insertedCount} kode E-Voucher (${batchLabel}) berhasil digenerate! Siap didesain & diexport.`,
+    });
+    if (eventId) qs.set('event_id', String(eventId));
+
+    return res.redirect(`/admin/vouchers?${qs.toString()}`);
   } catch (err) {
     return res.redirect('/admin/vouchers?err=' + encodeURIComponent(`Gagal membuat voucher: ${err.message}`));
   }
@@ -1045,6 +1295,79 @@ exports.deleteVoucher = async (req, res) => {
   try {
     await Voucher.findByIdAndDelete(req.params.id);
     return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.deleteVoucherBatch = async (req, res) => {
+  try {
+    const batchId = String(req.body.batch_id || '').trim();
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.filter((id) => mongoose.Types.ObjectId.isValid(id)) : [];
+
+    if (!batchId && ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'Pilih batch atau voucher yang ingin dihapus.' });
+    }
+
+    const filter = batchId ? { batch_id: batchId } : { _id: { $in: ids } };
+    const result = await Voucher.deleteMany(filter);
+    return res.json({
+      success: true,
+      deletedCount: Number(result?.deletedCount || 0),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Simpan kustomisasi desain E-Voucher ke EventProfile agar bisa disesuaikan langsung di tempat
+exports.saveEvoucherTheme = async (req, res) => {
+  try {
+    const eventId = String(req.body.event_id || '').trim();
+    if (!eventId || !mongoose.Types.ObjectId.isValid(eventId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Pilih Event terlebih dahulu untuk menyimpan tema E-Voucher ke database.',
+      });
+    }
+
+    const ev = await EventProfile.findById(eventId);
+    if (!ev) {
+      return res.status(404).json({ success: false, message: 'Event tidak ditemukan.' });
+    }
+
+    const b = req.body.evoucher_theme || req.body || {};
+    const layoutStyle = ['ticket_stub', 'minimal_card', 'neon_pass', 'elegant_invite'].includes(b.layout_style)
+      ? b.layout_style
+      : 'ticket_stub';
+
+    ev.evoucher_theme = {
+      layout_style: layoutStyle,
+      headline: String(b.headline || '').trim(),
+      subheadline: String(b.subheadline || '').trim(),
+      badge_text: String(b.badge_text || '').trim(),
+      footer_text: String(b.footer_text || '').trim(),
+      bg_color: String(b.bg_color || '').trim(),
+      card_color: String(b.card_color || '').trim(),
+      accent_color: String(b.accent_color || '').trim(),
+      secondary_accent: String(b.secondary_accent || '').trim(),
+      text_color: String(b.text_color || '').trim(),
+      bg_image_url: String(b.bg_image_url || '').trim(),
+      bg_overlay_opacity: Math.min(0.9, Math.max(0, toFloat(b.bg_overlay_opacity, 0.45))),
+      logo_url: String(b.logo_url || '').trim(),
+      show_qr: parseBoolInput(b.show_qr, true),
+      show_package_badge: parseBoolInput(b.show_package_badge, true),
+      show_qty_badge: parseBoolInput(b.show_qty_badge, true),
+      show_expiry: parseBoolInput(b.show_expiry, true),
+    };
+    ev.markModified('evoucher_theme');
+    await ev.save();
+
+    return res.json({
+      success: true,
+      message: `Desain E-Voucher untuk event "${ev.name}" tersimpan!`,
+      data: resolveEventEvoucherTheme(ev.toObject()),
+    });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

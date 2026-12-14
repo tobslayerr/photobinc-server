@@ -41,6 +41,33 @@ const canvasElementSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const evoucherThemeSchema = new mongoose.Schema(
+  {
+    layout_style: {
+      type: String,
+      enum: ['ticket_stub', 'minimal_card', 'neon_pass', 'elegant_invite'],
+      default: 'ticket_stub',
+    },
+    headline: { type: String, default: '', trim: true },
+    subheadline: { type: String, default: 'OFFICIAL PHOTO BOOTH PASS', trim: true },
+    badge_text: { type: String, default: 'E-VOUCHER', trim: true },
+    footer_text: { type: String, default: 'Tunjukkan atau masukkan kode ini di layar Photo Booth', trim: true },
+    bg_color: { type: String, default: '' },
+    card_color: { type: String, default: '' },
+    accent_color: { type: String, default: '' },
+    secondary_accent: { type: String, default: '' },
+    text_color: { type: String, default: '' },
+    bg_image_url: { type: String, default: '', trim: true },
+    bg_overlay_opacity: { type: Number, default: 0.45, min: 0, max: 0.9 },
+    logo_url: { type: String, default: '', trim: true },
+    show_qr: { type: Boolean, default: true },
+    show_package_badge: { type: Boolean, default: true },
+    show_qty_badge: { type: Boolean, default: true },
+    show_expiry: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
 const eventProfileSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -52,7 +79,17 @@ const eventProfileSchema = new mongoose.Schema(
 
     // 1. Aturan Operasional Event (Override Global)
     operational: {
+      // Mode akses event:
+      // - 'paid'         = Berbayar normal + opsional input voucher (qty tidak dikunci, tamu bisa bayar selisih)
+      // - 'free'         = Gratis tanpa voucher (langsung skip payment)
+      // - 'voucher_only' = Wajib pegang kode voucher (tanpa bayar, paket & qty cetak dikunci sesuai kode voucher)
+      access_mode: {
+        type: String,
+        enum: ['paid', 'free', 'voucher_only'],
+        default: 'paid',
+      },
       free_mode: { type: Boolean, default: false },
+      voucher_only_mode: { type: Boolean, default: false },
       allowed_packages: {
         type: String,
         enum: ['strip', 'news', 'both'],
@@ -157,6 +194,12 @@ const eventProfileSchema = new mongoose.Schema(
       show_live_ar_banner: { type: Boolean, default: true },
       show_instagram_btn: { type: Boolean, default: true },
       custom_welcome_text: { type: String, default: '', trim: true },
+    },
+
+    // 6. Kustomisasi Desain E-Voucher (Otomatis menarik moodboard event jika dikosongkan)
+    evoucher_theme: {
+      type: evoucherThemeSchema,
+      default: () => ({}),
     },
   },
   { timestamps: true }

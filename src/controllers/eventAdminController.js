@@ -9,6 +9,8 @@ const {
   getDefaultHomeScreen,
   getDefaultTabletTheme,
   getDefaultDownloadTheme,
+  getDefaultEvoucherTheme,
+  resolveEventAccessMode,
 } = require('../services/eventService');
 
 const VALID_CANVAS_TYPES = new Set([
@@ -148,7 +150,9 @@ function buildEmptyDraft(setting) {
     notes: '',
     is_active: false,
     operational: {
+      access_mode: 'paid',
       free_mode: false,
+      voucher_only_mode: false,
       allowed_packages: 'both',
       sync_auto_print_mode: true,
       use_custom_prices: false,
@@ -172,6 +176,7 @@ function buildEmptyDraft(setting) {
     },
     tablet_theme: defaultTablet,
     download_theme: getDefaultDownloadTheme(),
+    evoucher_theme: getDefaultEvoucherTheme(),
   };
 }
 
@@ -202,10 +207,19 @@ exports.getEventsPage = async (req, res) => {
       };
     });
 
-    const enrichedEvents = events.map((ev) => ({
-      ...ev,
-      stats: statsMap[String(ev._id)] || { sessions: 0, revenue: 0 },
-    }));
+    const enrichedEvents = events.map((ev) => {
+      const accessMode = resolveEventAccessMode(ev.operational || {});
+      return {
+        ...ev,
+        operational: {
+          ...(ev.operational || {}),
+          access_mode: accessMode,
+          free_mode: accessMode === 'free',
+          voucher_only_mode: accessMode === 'voucher_only',
+        },
+        stats: statsMap[String(ev._id)] || { sessions: 0, revenue: 0 },
+      };
+    });
 
     const activeEvent = enrichedEvents.find((ev) => ev.is_active) || null;
     const editId = String(req.query.edit || '').trim();
@@ -223,14 +237,23 @@ exports.getEventsPage = async (req, res) => {
         mergedHome.canvas_elements = buildDefaultCanvasElements(mergedHome, mergedTheme);
       }
 
+      const accessMode = resolveEventAccessMode(editingEvent.operational || {});
+
       formEvent = {
         ...baseDraft,
         ...editingEvent,
-        operational: { ...baseDraft.operational, ...(editingEvent.operational || {}) },
+        operational: {
+          ...baseDraft.operational,
+          ...(editingEvent.operational || {}),
+          access_mode: accessMode,
+          free_mode: accessMode === 'free',
+          voucher_only_mode: accessMode === 'voucher_only',
+        },
         frames_config: { ...baseDraft.frames_config, ...(editingEvent.frames_config || {}) },
         home_screen: mergedHome,
         tablet_theme: mergedTheme,
         download_theme: { ...baseDraft.download_theme, ...(editingEvent.download_theme || {}) },
+        evoucher_theme: { ...baseDraft.evoucher_theme, ...(editingEvent.evoucher_theme || {}) },
       };
     }
 
@@ -295,6 +318,16 @@ exports.saveEventProfile = async (req, res) => {
       );
     }
 
+    const rawAccessMode = String(b.access_mode || '').trim().toLowerCase();
+    const accessMode = ['paid', 'free', 'voucher_only'].includes(rawAccessMode)
+      ? rawAccessMode
+      : toBool(b.free_mode)
+        ? 'free'
+        : 'paid';
+    const isFreeMode = accessMode === 'free';
+    const isVoucherOnlyMode = accessMode === 'voucher_only';
+    const allowVouchers = isVoucherOnlyMode ? true : isFreeMode ? false : toBool(b.allow_vouchers);
+
     const uniqueSlug = await ensureUniqueSlug(b.slug || name, eventId || null);
 
     const defaultHome = getDefaultHomeScreen();
@@ -323,7 +356,9 @@ exports.saveEventProfile = async (req, res) => {
       notes: String(b.notes || '').trim(),
 
       operational: {
-        free_mode: toBool(b.free_mode),
+        access_mode: accessMode,
+        free_mode: isFreeMode,
+        voucher_only_mode: isVoucherOnlyMode,
         allowed_packages: allowedPackages,
         sync_auto_print_mode: toBool(b.sync_auto_print_mode),
         use_custom_prices: toBool(b.use_custom_prices),
@@ -334,7 +369,7 @@ exports.saveEventProfile = async (req, res) => {
         addon_news_price: Math.max(0, toInt(b.addon_news_price, 20000)),
         max_print_qty: Math.min(10, Math.max(1, toInt(b.max_print_qty, 10))),
         custom_qris_url: String(b.custom_qris_url || '').trim(),
-        allow_vouchers: toBool(b.allow_vouchers),
+        allow_vouchers: allowVouchers,
         allow_addon_reprint: toBool(b.allow_addon_reprint),
       },
 

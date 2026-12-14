@@ -48,10 +48,13 @@ router.post('/storage/priority/:id', ctrl.updateImageKitBackupPriority);
 router.delete('/storage/:id', ctrl.deleteImageKitBackup);
 router.post('/storage/test', ctrl.testImageKitConnection);
 
-// Vouchers
+// Vouchers & E-Voucher Studio
 router.get('/vouchers', ctrl.getVouchersPage);
+router.get('/vouchers/json', ctrl.getVouchersJson);
 router.post('/vouchers/expiry', ctrl.saveGlobalVoucherExpiry);
 router.post('/vouchers/create', ctrl.createVouchers);
+router.post('/vouchers/delete-batch', ctrl.deleteVoucherBatch);
+router.post('/vouchers/evoucher-theme', ctrl.saveEvoucherTheme);
 router.delete('/vouchers/:id', ctrl.deleteVoucher);
 
 // Direct Upload Signature ImageKit untuk Admin Browser (Terkunci di Primary .env)

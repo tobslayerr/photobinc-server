@@ -360,6 +360,90 @@ function getDefaultDownloadTheme() {
   };
 }
 
+function getDefaultEvoucherTheme() {
+  return {
+    layout_style: 'ticket_stub',
+    headline: 'PHOTOBINC',
+    subheadline: 'OFFICIAL PHOTO BOOTH PASS',
+    badge_text: 'E-VOUCHER',
+    footer_text: 'Masukkan kode ini di layar Photo Booth • @photobinc',
+    bg_color: '#0B1020',
+    card_color: '#131B2E',
+    accent_color: '#6366F1',
+    secondary_accent: '#FF4D6D',
+    text_color: '#F8FAFC',
+    bg_image_url: '',
+    bg_overlay_opacity: 0.45,
+    logo_url: '',
+    show_qr: true,
+    show_package_badge: true,
+    show_qty_badge: true,
+    show_expiry: true,
+  };
+}
+
+// Menarik otomatis moodboard acara (tablet_theme + home_screen + download_theme) sebagai default E-Voucher
+function resolveEventEvoucherTheme(eventDoc = null) {
+  const base = getDefaultEvoucherTheme();
+  if (!eventDoc) return base;
+
+  const hs = eventDoc.home_screen || {};
+  const tt = eventDoc.tablet_theme || {};
+  const dt = eventDoc.download_theme || {};
+  const ev = eventDoc.evoucher_theme || {};
+
+  let defaultStyle = 'ticket_stub';
+  if (tt.preset_key === 'wedding_cream') defaultStyle = 'elegant_invite';
+  else if (tt.preset_key === 'festival_neon') defaultStyle = 'neon_pass';
+  else if (tt.preset_key === 'minimal_mono') defaultStyle = 'minimal_card';
+
+  const autoSub = [eventDoc.client_name, eventDoc.event_date].filter(Boolean).join(' • ')
+    || hs.subtitle_text
+    || base.subheadline;
+
+  return {
+    layout_style: ['ticket_stub', 'minimal_card', 'neon_pass', 'elegant_invite'].includes(ev.layout_style)
+      ? ev.layout_style
+      : defaultStyle,
+    headline: (ev.headline || '').trim() || (hs.title_text || '').trim() || eventDoc.name || base.headline,
+    subheadline: (ev.subheadline || '').trim() || autoSub,
+    badge_text: (ev.badge_text || '').trim() || (hs.badge_text || '').trim() || base.badge_text,
+    footer_text:
+      (ev.footer_text || '').trim() ||
+      (dt.hashtag_text ? `Masukkan kode di layar Photo Booth • ${dt.hashtag_text}` : base.footer_text),
+    bg_color: (ev.bg_color || '').trim() || tt.bg_primary || dt.bg_base || base.bg_color,
+    card_color: (ev.card_color || '').trim() || tt.bg_secondary || dt.surface_color || base.card_color,
+    accent_color: (ev.accent_color || '').trim() || tt.accent_primary || dt.accent_primary || base.accent_color,
+    secondary_accent:
+      (ev.secondary_accent || '').trim() || tt.accent_secondary || dt.accent_secondary || base.secondary_accent,
+    text_color: (ev.text_color || '').trim() || tt.text_on_dark || dt.text_main || base.text_color,
+    bg_image_url:
+      (ev.bg_image_url || '').trim() ||
+      (tt.global_bg_image_url || '').trim() ||
+      (hs.background_type === 'image' ? (hs.background_image_url || '').trim() : ''),
+    bg_overlay_opacity:
+      ev.bg_overlay_opacity !== undefined && ev.bg_overlay_opacity !== null
+        ? Math.min(0.9, Math.max(0, Number(ev.bg_overlay_opacity)))
+        : 0.45,
+    logo_url: (ev.logo_url || '').trim() || (hs.logo_url || '').trim() || (dt.avatar_url || '').trim() || '',
+    show_qr: ev.show_qr !== false,
+    show_package_badge: ev.show_package_badge !== false,
+    show_qty_badge: ev.show_qty_badge !== false,
+    show_expiry: ev.show_expiry !== false,
+  };
+}
+
+function resolveEventAccessMode(op = {}) {
+  const rawMode = String(op.access_mode || '').trim().toLowerCase();
+  if (rawMode === 'voucher_only' || Boolean(op.voucher_only_mode)) {
+    return 'voucher_only';
+  }
+  if (rawMode === 'free' || Boolean(op.free_mode)) {
+    return 'free';
+  }
+  return 'paid';
+}
+
 async function getActiveEvent(setting = null) {
   try {
     if (setting && setting.active_event_id) {
@@ -409,15 +493,21 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
   const defaultHome = getDefaultHomeScreen();
   const defaultTablet = getDefaultTabletTheme();
   const defaultDownload = getDefaultDownloadTheme();
+  const defaultEvoucher = getDefaultEvoucherTheme();
 
   if (!activeEvent) {
     const globalFree = setting.free_mode === 'yes';
+    const accessMode = globalFree ? 'free' : 'paid';
     return {
       hasActiveEvent: false,
       activeEvent: null,
+      accessMode,
       isFreeMode: globalFree,
+      isVoucherOnlyMode: false,
       allowedPackages: 'both',
       maxPrintQty: 10,
+      stripStep: 2,
+      defaultStripCount: 2,
       allowVouchers: !globalFree,
       allowAddonReprint: true,
       qrisUrl: setting.manual_qris_url || '',
@@ -436,26 +526,33 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
         name: 'Photobinc Reguler',
         client_name: '',
         event_date: '',
+        access_mode: accessMode,
         free_mode: globalFree,
+        voucher_only_mode: false,
         allowed_packages: 'both',
         max_print_qty: 10,
+        strip_step: 2,
+        default_strip_count: 2,
         allow_vouchers: !globalFree,
         allow_addon_reprint: true,
         home_screen: defaultHome,
         tablet_theme: defaultTablet,
         download_theme: defaultDownload,
+        evoucher_theme: defaultEvoucher,
       },
     };
   }
 
   const op = activeEvent.operational || {};
-  const isFreeMode = Boolean(op.free_mode);
+  const accessMode = resolveEventAccessMode(op);
+  const isFreeMode = accessMode === 'free';
+  const isVoucherOnlyMode = accessMode === 'voucher_only';
   const allowedPackages = ['strip', 'news', 'both'].includes(op.allowed_packages)
     ? op.allowed_packages
     : 'both';
   const useCustomPrices = Boolean(op.use_custom_prices);
   const maxPrintQty = Math.min(10, Math.max(1, Math.floor(toNum(op.max_print_qty, 10))));
-  const allowVouchers = isFreeMode ? false : op.allow_vouchers !== false;
+  const allowVouchers = isVoucherOnlyMode ? true : isFreeMode ? false : op.allow_vouchers !== false;
   const allowAddonReprint = op.allow_addon_reprint !== false;
 
   const prices = {
@@ -484,12 +581,18 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     canvas_elements: Array.isArray(hs.canvas_elements) ? hs.canvas_elements : [],
   };
 
+  const resolvedEvoucher = resolveEventEvoucherTheme(activeEvent);
+
   return {
     hasActiveEvent: true,
     activeEvent,
+    accessMode,
     isFreeMode,
+    isVoucherOnlyMode,
     allowedPackages,
     maxPrintQty,
+    stripStep: 2,
+    defaultStripCount: 2,
     allowVouchers,
     allowAddonReprint,
     qrisUrl,
@@ -502,9 +605,13 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
       name: activeEvent.name || 'Event Mode',
       client_name: activeEvent.client_name || '',
       event_date: activeEvent.event_date || '',
+      access_mode: accessMode,
       free_mode: isFreeMode,
+      voucher_only_mode: isVoucherOnlyMode,
       allowed_packages: allowedPackages,
       max_print_qty: maxPrintQty,
+      strip_step: 2,
+      default_strip_count: 2,
       allow_vouchers: allowVouchers,
       allow_addon_reprint: allowAddonReprint,
       home_screen: mergedHome,
@@ -517,6 +624,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
         ...dt,
         avatar_url: dt.avatar_url || defaultDownload.avatar_url,
       },
+      evoucher_theme: resolvedEvoucher,
     },
   };
 }
@@ -567,6 +675,9 @@ module.exports = {
   getDefaultHomeScreen,
   getDefaultTabletTheme,
   getDefaultDownloadTheme,
+  getDefaultEvoucherTheme,
+  resolveEventEvoucherTheme,
+  resolveEventAccessMode,
   getActiveEvent,
   getDownloadThemeForTransaction,
   resolveEffectiveConfig,

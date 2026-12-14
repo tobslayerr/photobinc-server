@@ -21,6 +21,7 @@
   }
   .ev-pill-live { background: #22c55e; color: #052e16; }
   .ev-pill-free { background: #dcfce7; color: #166534; }
+  .ev-pill-voucher { background: #ffedd5; color: #9a3412; }
   .ev-pill-paid { background: #dbeafe; color: #1e40af; }
   .ev-pill-pkg { background: #fef3c7; color: #92400e; }
 
@@ -72,6 +73,27 @@
     font-size: 13px; font-weight: 700; color: #0f172a;
   }
   .cms-check-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: #6366f1; cursor: pointer; }
+
+  /* 3 MODE AKSES EVENT */
+  .access-mode-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px;
+  }
+  .access-mode-card {
+    border: 2px solid #e2e8f0; border-radius: 11px; padding: 11px 13px; background: #f8fafc;
+    cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: 0.15s;
+  }
+  .access-mode-card:has(input:checked) {
+    border-color: #6366f1; background: #eef2ff; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.14);
+  }
+  .access-mode-card.is-voucher:has(input:checked) {
+    border-color: #f97316; background: #fff7ed; box-shadow: 0 4px 12px rgba(249, 115, 22, 0.14);
+  }
+  .access-mode-card.is-free:has(input:checked) {
+    border-color: #16a34a; background: #f0fdf4; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.14);
+  }
+  .access-mode-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 900; color: #0f172a; }
+  .access-mode-head input { width: 16px; height: 16px; accent-color: #6366f1; }
+  .access-mode-desc { font-size: 11.5px; color: #475569; line-height: 1.38; font-weight: 600; }
 
   .upload-row { display: flex; gap: 8px; align-items: center; }
   .upload-row input { flex: 1; }
@@ -242,7 +264,7 @@
   }
 
   @media (max-width: 1024px) {
-    .builder-grid, .dl-split { grid-template-columns: 1fr; }
+    .builder-grid, .dl-split, .access-mode-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 640px) {
     .cms-grid-2, .cms-grid-3 { grid-template-columns: 1fr; }
@@ -269,8 +291,10 @@
       <% } %>
     </h1>
     <p class="ev-banner-sub">
-      <% if (activeEvent) { %>
-        <%= activeEvent.operational?.free_mode ? 'Mode GRATIS' : 'Mode BERBAYAR' %> &bull;
+      <% if (activeEvent) {
+        const activeAccess = activeEvent.operational?.access_mode || (activeEvent.operational?.voucher_only_mode ? 'voucher_only' : (activeEvent.operational?.free_mode ? 'free' : 'paid'));
+      %>
+        <%= activeAccess === 'voucher_only' ? 'Mode WAJIB E-VOUCHER' : (activeAccess === 'free' ? 'Mode GRATIS (Tanpa Voucher)' : 'Mode BERBAYAR + Voucher') %> &bull;
         Paket: <strong><%= String(activeEvent.operational?.allowed_packages || 'both').toUpperCase() %></strong> &bull;
         Layout Home: <strong><%= String(activeEvent.home_screen?.layout_preset || 'classic').toUpperCase() %></strong>
       <% } else { %>
@@ -279,6 +303,11 @@
     </p>
   </div>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <% if (activeEvent) { %>
+      <a href="/admin/vouchers?event_id=<%= activeEvent._id %>#evoucher-studio" class="pb-btn pb-btn-outline" style="background:#fff; color:#0f172a;">
+        <i class="ri-ticket-2-fill"></i> E-Voucher Event Ini
+      </a>
+    <% } %>
     <a href="/admin/events#event-editor-form" class="pb-btn pb-btn-green">
       <i class="ri-add-circle-line"></i> Buat Event Baru
     </a>
@@ -295,7 +324,9 @@
 <!-- DAFTAR PROFIL EVENT -->
 <% if (events.length > 0) { %>
   <div class="ev-grid-list">
-    <% events.forEach(function(ev) { %>
+    <% events.forEach(function(ev) {
+      const evAccess = ev.operational?.access_mode || (ev.operational?.voucher_only_mode ? 'voucher_only' : (ev.operational?.free_mode ? 'free' : 'paid'));
+    %>
       <div class="ev-item-card <%= ev.is_active ? 'is-active' : '' %>">
         <div class="ev-item-head">
           <div>
@@ -311,9 +342,13 @@
         </div>
 
         <div class="ev-item-badges">
-          <span class="ev-pill <%= ev.operational?.free_mode ? 'ev-pill-free' : 'ev-pill-paid' %>">
-            <%= ev.operational?.free_mode ? 'GRATIS' : 'BERBAYAR' %>
-          </span>
+          <% if (evAccess === 'voucher_only') { %>
+            <span class="ev-pill ev-pill-voucher">WAJIB E-VOUCHER</span>
+          <% } else if (evAccess === 'free') { %>
+            <span class="ev-pill ev-pill-free">GRATIS</span>
+          <% } else { %>
+            <span class="ev-pill ev-pill-paid">BERBAYAR</span>
+          <% } %>
           <span class="ev-pill ev-pill-pkg">
             Paket: <%= String(ev.operational?.allowed_packages || 'both').toUpperCase() %>
           </span>
@@ -332,6 +367,9 @@
           <% } %>
           <a href="/admin/events?edit=<%= ev._id %>#event-editor-form" class="ev-sm-btn" style="background:#e0f2fe; color:#0369a1;">
             <i class="ri-edit-line"></i> Edit
+          </a>
+          <a href="/admin/vouchers?event_id=<%= ev._id %>#evoucher-studio" class="ev-sm-btn" style="background:#ffedd5; color:#9a3412;">
+            <i class="ri-ticket-2-line"></i> E-Voucher
           </a>
           <form method="POST" action="/admin/events/<%= ev._id %>/duplicate" style="display:inline;">
             <button type="submit" class="ev-sm-btn" style="background:#f1f5f9; color:#334155;">
@@ -356,6 +394,11 @@
   <div class="cms-card">
     <h2 class="cms-card-title">
       <span><i class="ri-calendar-event-fill" style="color:#6366f1;"></i> <%= isEditing ? ('1. Edit Event: ' + formEvent.name) : '1. Info Event & Aturan Operasional' %></span>
+      <% if (isEditing && formEvent._id) { %>
+        <a href="/admin/vouchers?event_id=<%= formEvent._id %>#evoucher-studio" class="pb-btn pb-btn-yellow" style="font-size:12px; padding:6px 12px;">
+          <i class="ri-ticket-2-fill"></i> Buat / Desain E-Voucher Event Ini
+        </a>
+      <% } %>
     </h2>
 
     <div class="cms-grid-2">
@@ -380,14 +423,34 @@
       </div>
     </div>
 
-    <div class="cms-grid-2" style="margin-bottom:12px;">
-      <label class="cms-check-row">
-        <input type="checkbox" id="chk-free-mode" name="free_mode" value="1" <%= formEvent.operational.free_mode ? 'checked' : '' %> onchange="updateSmartFlowPreview()" />
-        <span>Mode GRATIS (Skip Pembayaran &amp; ACC Operator)</span>
+    <!-- 3 MODE AKSES EVENT -->
+    <% const curAccessMode = formEvent.operational.access_mode || (formEvent.operational.voucher_only_mode ? 'voucher_only' : (formEvent.operational.free_mode ? 'free' : 'paid')); %>
+    <div class="cms-field" style="margin-bottom:6px;">
+      <label>Mode Akses &amp; Pembayaran Event</label>
+    </div>
+    <div class="access-mode-grid">
+      <label class="access-mode-card">
+        <span class="access-mode-head">
+          <input type="radio" name="access_mode" value="paid" <%= curAccessMode === 'paid' ? 'checked' : '' %> onchange="onAccessModeChange()" />
+          💳 Mode Berbayar (+ Opsional Voucher)
+        </span>
+        <span class="access-mode-desc">Tamu bayar via QRIS/Cash atau masukkan kode voucher (diskon/gratis). Qty cetak bebas &amp; selisih tetap bisa dibayar.</span>
       </label>
-      <label class="cms-check-row">
-        <input type="checkbox" name="sync_auto_print_mode" value="1" <%= formEvent.operational.sync_auto_print_mode ? 'checked' : '' %> />
-        <span>Otomatis Sinkron Mode Auto-Print Epson</span>
+
+      <label class="access-mode-card is-voucher">
+        <span class="access-mode-head">
+          <input type="radio" name="access_mode" value="voucher_only" <%= curAccessMode === 'voucher_only' ? 'checked' : '' %> onchange="onAccessModeChange()" />
+          🎟️ Mode Wajib E-Voucher
+        </span>
+        <span class="access-mode-desc">Tamu <strong>wajib</strong> memasukkan kode E-Voucher tanpa bayar. Paket &amp; jatah cetak otomatis terkunci sesuai kode voucher.</span>
+      </label>
+
+      <label class="access-mode-card is-free">
+        <span class="access-mode-head">
+          <input type="radio" name="access_mode" value="free" <%= curAccessMode === 'free' ? 'checked' : '' %> onchange="onAccessModeChange()" />
+          🎉 Mode Gratis (Tanpa Voucher)
+        </span>
+        <span class="access-mode-desc">Semua tamu langsung masuk sesi foto tanpa pembayaran, tanpa ACC operator, dan tanpa input kode voucher.</span>
       </label>
     </div>
 
@@ -401,19 +464,19 @@
         </select>
       </div>
       <div class="cms-field">
-        <label for="ev-max-qty">Batas Maksimal Cetak per Sesi (1–10 lembar)</label>
+        <label for="ev-max-qty">Batas Maksimal Cetak per Sesi (1–10 lembar = 2–20 Strip 4R)</label>
         <input type="number" id="ev-max-qty" name="max_print_qty" min="1" max="10" value="<%= formEvent.operational.max_print_qty %>" />
       </div>
     </div>
 
     <div class="cms-grid-3" style="margin-bottom:12px;">
       <label class="cms-check-row">
-        <input type="checkbox" id="chk-custom-price" name="use_custom_prices" value="1" <%= formEvent.operational.use_custom_prices ? 'checked' : '' %> onchange="toggleCustomPriceBox()" />
-        <span>Harga Khusus Event</span>
+        <input type="checkbox" name="sync_auto_print_mode" value="1" <%= formEvent.operational.sync_auto_print_mode ? 'checked' : '' %> />
+        <span>Otomatis Sinkron Auto-Print Epson</span>
       </label>
-      <label class="cms-check-row">
-        <input type="checkbox" name="allow_vouchers" value="1" <%= formEvent.operational.allow_vouchers ? 'checked' : '' %> />
-        <span>Izinkan Voucher</span>
+      <label class="cms-check-row" id="row-allow-vouchers">
+        <input type="checkbox" id="chk-allow-vouchers" name="allow_vouchers" value="1" <%= formEvent.operational.allow_vouchers ? 'checked' : '' %> />
+        <span>Izinkan Input Voucher</span>
       </label>
       <label class="cms-check-row">
         <input type="checkbox" name="allow_addon_reprint" value="1" <%= formEvent.operational.allow_addon_reprint ? 'checked' : '' %> />
@@ -421,28 +484,35 @@
       </label>
     </div>
 
+    <div style="margin-bottom:12px;">
+      <label class="cms-check-row" style="display:inline-flex;">
+        <input type="checkbox" id="chk-custom-price" name="use_custom_prices" value="1" <%= formEvent.operational.use_custom_prices ? 'checked' : '' %> onchange="toggleCustomPriceBox()" />
+        <span>Gunakan Harga Khusus Event (Override Harga Global)</span>
+      </label>
+    </div>
+
     <div id="custom-price-box" style="display:<%= formEvent.operational.use_custom_prices ? 'block' : 'none' %>; background:#f8fafc; border:1.5px dashed #cbd5e1; border-radius:10px; padding:12px; margin-bottom:12px;">
       <div class="cms-grid-3">
         <div class="cms-field">
-          <label>Harga Strip 4R</label>
+          <label>Harga Strip 4R (per 2 Strip / 1 lbr)</label>
           <input type="number" name="price_strip" value="<%= formEvent.operational.price_strip %>" />
         </div>
         <div class="cms-field">
-          <label>Harga Strip Promo</label>
+          <label>Harga Strip Promo (per 2 Strip / 1 lbr)</label>
           <input type="number" name="price_strip_promo" value="<%= formEvent.operational.price_strip_promo %>" />
         </div>
         <div class="cms-field">
-          <label>Harga Newspaper A4</label>
+          <label>Harga Newspaper A4 (per 1 lbr)</label>
           <input type="number" name="price_news" value="<%= formEvent.operational.price_news %>" />
         </div>
       </div>
       <div class="cms-grid-2">
         <div class="cms-field" style="margin-bottom:0;">
-          <label>Harga Add-on Strip (/lbr)</label>
+          <label>Harga Add-on Strip (/2 Strip = 1 lbr 4R)</label>
           <input type="number" name="addon_strip_price" value="<%= formEvent.operational.addon_strip_price %>" />
         </div>
         <div class="cms-field" style="margin-bottom:0;">
-          <label>Harga Add-on News (/lbr)</label>
+          <label>Harga Add-on News (/1 lbr A4)</label>
           <input type="number" name="addon_news_price" value="<%= formEvent.operational.addon_news_price %>" />
         </div>
       </div>
@@ -920,6 +990,29 @@
   let pendingUploadTargetId = null;
   let pendingUploadPrefix = 'event-asset';
 
+  function getSelectedAccessMode() {
+    const checked = document.querySelector('input[name="access_mode"]:checked');
+    return checked ? checked.value : 'paid';
+  }
+
+  function onAccessModeChange() {
+    const mode = getSelectedAccessMode();
+    const chkAllowV = document.getElementById('chk-allow-vouchers');
+    const rowAllowV = document.getElementById('row-allow-vouchers');
+    if (chkAllowV && rowAllowV) {
+      if (mode === 'voucher_only') {
+        chkAllowV.checked = true;
+        rowAllowV.style.opacity = '0.75';
+      } else if (mode === 'free') {
+        chkAllowV.checked = false;
+        rowAllowV.style.opacity = '0.5';
+      } else {
+        rowAllowV.style.opacity = '1';
+      }
+    }
+    updateSmartFlowPreview();
+  }
+
   function toggleCustomPriceBox() {
     const chk = document.getElementById('chk-custom-price');
     document.getElementById('custom-price-box').style.display = chk.checked ? 'block' : 'none';
@@ -946,7 +1039,9 @@
 
   function updateSmartFlowPreview() {
     const pkg = document.getElementById('ev-allowed-pkg').value;
-    const isFree = document.getElementById('chk-free-mode').checked;
+    const accessMode = getSelectedAccessMode();
+    const isFree = accessMode === 'free';
+    const isVoucherOnly = accessMode === 'voucher_only';
     const framesMode = document.getElementById('frames-mode-select').value;
 
     let stripCount = GLOBAL_STRIP_COUNT;
@@ -960,10 +1055,17 @@
     const outEl = document.getElementById('smart-flow-steps-text');
     if (!outEl) return;
 
+    if (isVoucherOnly) {
+      outEl.textContent = pkg === 'both'
+        ? 'Home → Input Kode E-Voucher → Pilih Paket (sesuai izin voucher) → Pilih Frame (jika >1) → Kamera (Qty dikunci sesuai voucher, 0 bayar)'
+        : `Home → Input Kode E-Voucher (${pkg === 'news' ? 'Newspaper' : 'Strip'}) → Pilih Frame (jika >1) → Kamera (Qty dikunci sesuai voucher, 0 bayar)`;
+      return;
+    }
+
     if (pkg === 'both') {
       outEl.textContent = isFree
-        ? 'Home → Pilih Paket (Strip/News) → Jika 1 desain langsung Kamera, jika >1 pilih Frame → Kamera (Gratis)'
-        : 'Home → Pilih Paket → (Voucher) → Pilih Frame (jika >1) → Pembayaran QRIS → Kamera';
+        ? 'Home → Pilih Paket (Strip kelipatan 2 / News) → Jika 1 desain langsung Kamera, jika >1 pilih Frame → Kamera (Gratis)'
+        : 'Home → Pilih Paket → (Opsional Voucher, Qty bebas) → Pilih Frame (jika >1) → Pembayaran QRIS → Kamera';
       return;
     }
 
@@ -1120,7 +1222,7 @@
     }
   }
 
-  updateSmartFlowPreview();
+  onAccessModeChange();
   updateDownloadPreview();
 </script>
 <script src="/js/event-canvas-editor.js"></script>
