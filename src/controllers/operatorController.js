@@ -130,12 +130,16 @@ function serializePrintSettings(setting, includeToken = true) {
   const ageMs = lastSeenMs > 0 ? Math.max(0, Date.now() - lastSeenMs) : null;
   const bridgeOnline = ageMs !== null && ageMs <= BRIDGE_ONLINE_WINDOW_MS;
 
+  const autoPrintEnabled = Boolean(setting.auto_print_enabled);
+  const autoPrintWaitQr = Boolean(setting.auto_print_wait_qr);
+
   const payload = {
-    auto_print_enabled: Boolean(setting.auto_print_enabled),
+    auto_print_enabled: autoPrintEnabled,
     auto_print_mode: ['strip', 'news', 'both'].includes(setting.auto_print_mode)
       ? setting.auto_print_mode
       : 'both',
-    auto_print_wait_qr: Boolean(setting.auto_print_wait_qr),
+    auto_print_wait_qr: autoPrintWaitQr,
+    skip_auto_print_mode: !autoPrintEnabled && !autoPrintWaitQr,
     auto_print_qr_timeout_sec: clampNumber(setting.auto_print_qr_timeout_sec, 10, 180, 45),
     print_printer_strip: setting.print_printer_strip || 'PHOTOSTRIP',
     print_printer_news: setting.print_printer_news || 'NEWSPAPER',
@@ -158,6 +162,36 @@ function serializePrintSettings(setting, includeToken = true) {
   }
 
   return payload;
+}
+
+// Helper untuk melewati antrean auto-print dan langsung membuka QR yang tertahan
+async function releasePendingAutoPrintJobs(reasonStatus = 'SKIPPED_BY_OPERATOR', filterOrderIds = null) {
+  const filter = {
+    status: 'lunas',
+    print_status: 0,
+    $or: [
+      { qr_released: { $ne: true } },
+      { auto_print_state: { $in: ['queued', 'claimed', 'waiting_paper', 'error'] } },
+    ],
+  };
+
+  if (Array.isArray(filterOrderIds) && filterOrderIds.length > 0) {
+    filter.order_id = { $in: filterOrderIds };
+  }
+
+  const now = new Date();
+  const result = await Transaction.updateMany(filter, {
+    $set: {
+      auto_print_state: 'skipped',
+      auto_print_printer_status: reasonStatus,
+      auto_print_error: '',
+      qr_released: true,
+      qr_released_by: 'operator_bypass',
+      qr_released_at: now,
+    },
+  });
+
+  return Number(result?.modifiedCount || 0);
 }
 
 // Helper penghapusan aman file print-only (3 lapis pengaman seperti logika asli)
@@ -324,6 +358,24 @@ exports.getPrintQueue = async (req, res) => {
 
     const frameOrderMap = new Map(allFrames.map((f) => [`${f.type}_${f.original_id}`, f.order]));
     const printSettings = serializePrintSettings(setting, false);
+
+    // Fail-safe Mode Skip Cetak Otomatis: otomatis lepas QR & lewati job tertahan jika ada order baru masuk
+    if (printSettings.skip_auto_print_mode && rows.length > 0) {
+      const stuckRows = rows.filter(
+        (r) => !r.qr_released || ['queued', 'claimed', 'waiting_paper'].includes(r.auto_print_state)
+      );
+      if (stuckRows.length > 0) {
+        const stuckIds = stuckRows.map((r) => r.order_id);
+        await releasePendingAutoPrintJobs('SKIPPED_AUTO_MODE', stuckIds);
+        stuckRows.forEach((r) => {
+          r.auto_print_state = 'skipped';
+          r.auto_print_printer_status = 'SKIPPED_AUTO_MODE';
+          r.auto_print_error = '';
+          r.qr_released = true;
+          r.qr_released_by = 'operator_bypass';
+        });
+      }
+    }
 
     const formatted = rows
       .map((item) => {
@@ -575,9 +627,50 @@ exports.updatePrintSettings = async (req, res) => {
 
     await setting.save();
 
+    // Jika operator menonaktifkan Auto-Print & Tahan QR bersamaan, langsung rilis antrean QR yang sedang tertahan
+    if (!setting.auto_print_enabled && !setting.auto_print_wait_qr) {
+      await releasePendingAutoPrintJobs('SKIPPED_AUTO_MODE');
+    }
+
     return res.json({
       success: true,
       message: 'Pengaturan cetak & margin borderless tersimpan dan otomatis tersinkron ke Python Bridge.',
+      data: serializePrintSettings(setting, true),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.toggleSkipAutoPrintMode = async (req, res) => {
+  try {
+    const setting = await Setting.getGlobal();
+    const currentlySkipped = !setting.auto_print_enabled && !setting.auto_print_wait_qr;
+    const nextSkipMode =
+      req.body && req.body.enabled !== undefined
+        ? parseBool(req.body.enabled, !currentlySkipped)
+        : !currentlySkipped;
+
+    let releasedCount = 0;
+
+    if (nextSkipMode) {
+      setting.auto_print_enabled = false;
+      setting.auto_print_wait_qr = false;
+      await setting.save();
+      releasedCount = await releasePendingAutoPrintJobs('SKIPPED_AUTO_MODE');
+    } else {
+      setting.auto_print_enabled = true;
+      setting.auto_print_wait_qr = true;
+      await setting.save();
+    }
+
+    return res.json({
+      success: true,
+      skip_auto_print_mode: nextSkipMode,
+      released_count: releasedCount,
+      message: nextSkipMode
+        ? `Mode Skip Cetak Otomatis AKTIF (${releasedCount} antrean tertahan langsung dibuka QR-nya).`
+        : 'Auto-Print & Tahan QR kembali diaktifkan.',
       data: serializePrintSettings(setting, true),
     });
   } catch (err) {
@@ -692,6 +785,22 @@ exports.skipPrintJob = async (req, res) => {
     return res.json({
       success: true,
       message: `Auto-print untuk ${orderId} dilewati (QR tetap terbuka, operator bisa cetak manual bila perlu).`,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.skipAllPrintJobs = async (req, res) => {
+  try {
+    const releasedCount = await releasePendingAutoPrintJobs('SKIPPED_BY_OPERATOR');
+    return res.json({
+      success: true,
+      released_count: releasedCount,
+      message:
+        releasedCount > 0
+          ? `${releasedCount} antrean cetak otomatis dilewati & QR langsung dibuka.`
+          : 'Tidak ada antrean cetak otomatis yang sedang tertahan.',
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });

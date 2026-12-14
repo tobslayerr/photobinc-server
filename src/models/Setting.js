@@ -76,6 +76,7 @@ const settingSchema = new mongoose.Schema(
     },
     auto_print_wait_qr: { type: Boolean, default: true }, // Tahan QR di tablet sampai printer terkonfirmasi aktif mencetak
     auto_print_qr_timeout_sec: { type: Number, default: 45, min: 10, max: 180 }, // Batas aman timeout tablet
+    print_first_enabled: { type: Boolean, default: true }, // Kirim file cetak duluan ke printer, upload 5-6 file QR di background
 
     // Nama profil printer Windows yang ditembak skrip Python lokal
     print_printer_strip: { type: String, default: 'EPSON_STRIP_4R', trim: true },
@@ -120,8 +121,21 @@ const settingSchema = new mongoose.Schema(
     print_bridge_message: { type: String, default: '', trim: true },
     print_bridge_host: { type: String, default: '', trim: true },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
+
+// Virtual otomatis untuk Mode Skip Cetak Otomatis (sinkron dengan auto_print_enabled & auto_print_wait_qr)
+settingSchema.virtual('skip_auto_print_mode').get(function () {
+  return !Boolean(this.auto_print_enabled) && !Boolean(this.auto_print_wait_qr);
+});
+
+settingSchema.methods.isSkipAutoPrintMode = function () {
+  return !Boolean(this.auto_print_enabled) && !Boolean(this.auto_print_wait_qr);
+};
 
 settingSchema.statics.getGlobal = async function () {
   let doc = await this.findOne({ key: 'global' });
@@ -131,11 +145,12 @@ settingSchema.statics.getGlobal = async function () {
     doc = await this.create({
       key: 'global',
       print_bridge_token: defaultToken,
+      print_first_enabled: true,
     });
     return doc;
   }
 
-  // Pastikan dokumen lama otomatis memiliki token bridge dan layout default jika belum ada
+  // Pastikan dokumen lama otomatis memiliki token bridge, layout default, dan flag print-first jika belum ada
   let dirty = false;
   if (!doc.print_bridge_token) {
     doc.print_bridge_token =
@@ -148,6 +163,10 @@ settingSchema.statics.getGlobal = async function () {
   }
   if (!doc.print_layout_news) {
     doc.print_layout_news = { borderless: false, fit_mode: 'cover', gap_mm: 0, scale_percent: 100 };
+    dirty = true;
+  }
+  if (typeof doc.print_first_enabled !== 'boolean') {
+    doc.print_first_enabled = true;
     dirty = true;
   }
   if (dirty) {

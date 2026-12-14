@@ -50,6 +50,14 @@ const transactionSchema = new mongoose.Schema(
     print_file_id: { type: String, default: '' },
     print_storage_account_id: { type: String, default: 'primary' },
 
+    // Pelacakan upload background (Print-First flow agar halaman download QR bisa auto-sync)
+    media_upload_status: {
+      type: String,
+      enum: ['pending', 'uploading', 'completed'],
+      default: 'completed',
+    },
+    expected_media_count: { type: Number, default: 0, min: 0 },
+
     // Pelacakan jumlah & progres cetakan operator
     print_qty: { type: Number, default: 1, min: 1, max: 10 }, // jumlah lembar cetak (1-10)
     printed_count: { type: Number, default: 0, min: 0 }, // jumlah lembar yang sudah selesai dicetak

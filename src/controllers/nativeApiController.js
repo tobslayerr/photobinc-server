@@ -44,6 +44,12 @@ function clampPrintQty(val, fallback = 1, maxCap = MAX_PRINT_QTY) {
   return Math.min(safeMax, n);
 }
 
+function parseNonNegInt(val, fallback = 0) {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return n;
+}
+
 function parseBoolFlag(val) {
   if (val === true || val === 1) return true;
   if (typeof val === 'string') {
@@ -88,11 +94,105 @@ function isBridgeOnline(setting) {
   return lastSeenMs > 0 && Date.now() - lastSeenMs <= BRIDGE_ONLINE_WINDOW_MS;
 }
 
+function isSkipAutoPrintMode(setting) {
+  return !Boolean(setting?.auto_print_enabled) && !Boolean(setting?.auto_print_wait_qr);
+}
+
+function countGalleryAssets(mediaAssets = []) {
+  return (mediaAssets || []).filter((a) => String(a?.type || '').toLowerCase() !== 'print').length;
+}
+
+function buildAutoPrintFields(setting, paperType, resolvedQty, hasPrintUrl) {
+  const skipAutoMode = isSkipAutoPrintMode(setting);
+  const activeMode = setting.auto_print_mode || 'both';
+  const matchesActiveMode = activeMode === 'both' || activeMode === paperType;
+  const shouldAutoPrint = !skipAutoMode && Boolean(setting.auto_print_enabled) && matchesActiveMode && Boolean(hasPrintUrl);
+  const shouldHoldQr = shouldAutoPrint && Boolean(setting.auto_print_wait_qr);
+
+  if (skipAutoMode) {
+    return {
+      skipAutoMode: true,
+      shouldAutoPrint: false,
+      shouldHoldQr: false,
+      autoPrintFields: {
+        auto_print_state: 'skipped',
+        auto_print_paper_type: paperType,
+        auto_print_current_copy: 0,
+        auto_print_copies_remaining: resolvedQty,
+        auto_print_attempts: 0,
+        auto_print_claimed_by: '',
+        auto_print_claimed_at: null,
+        auto_print_started_at: null,
+        auto_print_completed_at: null,
+        auto_print_printer_status: 'SKIPPED_AUTO_MODE',
+        auto_print_error: '',
+        qr_released: true,
+        qr_released_by: 'operator_bypass',
+        qr_released_at: new Date(),
+      },
+    };
+  }
+
+  return {
+    skipAutoMode: false,
+    shouldAutoPrint,
+    shouldHoldQr,
+    autoPrintFields: {
+      auto_print_state: shouldAutoPrint ? 'queued' : 'none',
+      auto_print_paper_type: paperType,
+      auto_print_current_copy: 0,
+      auto_print_copies_remaining: shouldAutoPrint ? resolvedQty : 0,
+      auto_print_attempts: 0,
+      auto_print_claimed_by: '',
+      auto_print_claimed_at: null,
+      auto_print_started_at: null,
+      auto_print_completed_at: null,
+      auto_print_printer_status: shouldAutoPrint ? 'QUEUED' : 'MANUAL',
+      auto_print_error: '',
+      qr_released: !shouldHoldQr,
+      qr_released_by: shouldHoldQr ? '' : 'auto_disabled',
+      qr_released_at: shouldHoldQr ? null : new Date(),
+    },
+  };
+}
+
+function mergeMediaAssets(existingList = [], incomingList = []) {
+  const map = new Map();
+
+  for (const item of existingList || []) {
+    const fname = String(item?.filename || '').trim();
+    if (!fname) continue;
+    map.set(fname, {
+      filename: fname,
+      url: item.url || '',
+      fileId: item.fileId || '',
+      storage_account_id: item.storage_account_id || 'primary',
+      type: inferMediaType(item.type, fname),
+    });
+  }
+
+  for (const item of incomingList || []) {
+    const fname = String(item?.filename || '').trim();
+    if (!fname) continue;
+    const prev = map.get(fname);
+    map.set(fname, {
+      filename: fname,
+      url: item.url || prev?.url || '',
+      fileId: item.fileId || prev?.fileId || '',
+      storage_account_id: item.storage_account_id || prev?.storage_account_id || 'primary',
+      type: inferMediaType(item.type || prev?.type, fname),
+    });
+  }
+
+  return Array.from(map.values());
+}
+
 function buildTabletPrintMessage(trx, bridgeOnline) {
   const paperLabel = trx.auto_print_paper_type === 'news' ? 'Newspaper A4' : 'Strip 4R';
   if (trx.qr_released) {
     if (trx.auto_print_state === 'completed') return 'Foto selesai dicetak! Silakan scan QR.';
     if (trx.auto_print_state === 'printing') return 'Printer sedang mencetak foto Anda! Silakan scan QR.';
+    if (trx.auto_print_state === 'skipped') return 'Mode tanpa cetak otomatis aktif. Silakan scan QR.';
     return 'Siap! Silakan scan QR untuk mengunduh foto.';
   }
   switch (trx.auto_print_state) {
@@ -173,6 +273,9 @@ exports.getConfig = async (req, res) => {
           enabled: Boolean(setting.auto_print_enabled),
           mode: setting.auto_print_mode || 'both',
           wait_qr: Boolean(setting.auto_print_wait_qr),
+          skip_auto_print_mode: isSkipAutoPrintMode(setting),
+          print_first_enabled: setting.print_first_enabled !== false,
+          print_first_supported: true,
           qr_timeout_sec: toNum(setting.auto_print_qr_timeout_sec, 45),
           bridge_online: isBridgeOnline(setting),
         },
@@ -539,6 +642,8 @@ exports.createTransaction = async (req, res) => {
       amount: finalPrice,
       status: initialStatus,
       payment_method: paymentMethod,
+      media_upload_status: 'pending',
+      expected_media_count: 0,
       print_qty: printQty,
       printed_count: 0,
       printed_steps: Array(printQty).fill(false),
@@ -781,7 +886,424 @@ exports.uploadMediaFallback = async (req, res) => {
   }
 };
 
-// 7. POST /wp-json/photobooth/v1/session/finalize (Sekaligus mendaftarkan ke antrean Auto-Print, Gerbang QR, & Kunci Event)
+// 7A. POST /wp-json/photobooth/v1/session/queue-print (PRINT-FIRST: Kirim file cetak duluan ke printer sebelum 5-6 file QR selesai upload)
+exports.queuePrintEarly = async (req, res) => {
+  try {
+    const orderId = String(req.body.order_id || '').trim();
+    const parentOrderId = req.body.parent_order_id ? String(req.body.parent_order_id).trim() : null;
+    const isAddon = parseBoolFlag(req.body.is_addon) || Boolean(parentOrderId);
+    const pkg = String(req.body.package || 'strip').trim();
+    const frameInfo = String(req.body.frame_info || '').trim();
+    const printFilename = String(req.body.print_filename || '').trim();
+    const directPrintUrl = String(req.body.print_url || '').trim();
+    const directFileId = String(req.body.print_file_id || req.body.fileId || '').trim();
+    const directStorageAccountId = String(req.body.storage_account_id || '').trim();
+    const expectedMediaCount = parseNonNegInt(req.body.expected_media_count, 0);
+    const uploadComplete = parseBoolFlag(req.body.upload_complete);
+    const initialFiles = Array.isArray(req.body.files)
+      ? req.body.files.map((f) => String(f).trim()).filter(Boolean)
+      : [];
+
+    if (!orderId || (!printFilename && !directPrintUrl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'order_id dan print_filename (atau print_url) wajib diisi.',
+      });
+    }
+
+    const nowUnix = Math.floor(Date.now() / 1000);
+    const clientSqlDatetime = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(req.body.client_sql_datetime || '')
+      ? req.body.client_sql_datetime
+      : formatWibSql(nowUnix);
+
+    const [setting, existingOrder, existingPrintAsset] = await Promise.all([
+      Setting.getGlobal(),
+      Transaction.findOne({ order_id: orderId }),
+      printFilename ? MediaAsset.findOne({ filename: printFilename }).lean() : Promise.resolve(null),
+    ]);
+
+    const activeEvent = await getActiveEvent(setting);
+    const effective = resolveEffectiveConfig(setting, activeEvent);
+
+    let printUrl = existingPrintAsset?.url || directPrintUrl;
+    let printFileId = existingPrintAsset?.fileId || directFileId;
+    let printStorageAccountId = existingPrintAsset?.storage_account_id || directStorageAccountId || 'primary';
+
+    // Jika aplikasi mengirim print_url langsung tanpa /media/register lebih dulu, simpan otomatis ke MediaAsset
+    if (printFilename && directPrintUrl && !existingPrintAsset) {
+      if (!directStorageAccountId) {
+        const matched = await imagekit.getAccountByUrl(directPrintUrl);
+        printStorageAccountId = matched ? matched.id : 'primary';
+      }
+      await MediaAsset.findOneAndUpdate(
+        { filename: printFilename },
+        {
+          $set: {
+            filename: printFilename,
+            url: directPrintUrl,
+            fileId: printFileId,
+            storage_account_id: printStorageAccountId,
+            type: inferMediaType('print', printFilename),
+            is_print_source: true,
+            ...(!isAddon ? { order_id: orderId } : {}),
+          },
+        },
+        { upsert: true }
+      );
+    } else if (printFilename) {
+      if (!isAddon) {
+        await MediaAsset.updateOne({ filename: printFilename }, { $set: { order_id: orderId, is_print_source: true } });
+      } else {
+        await MediaAsset.updateOne(
+          {
+            filename: printFilename,
+            $or: [{ order_id: { $exists: false } }, { order_id: '' }, { order_id: null }],
+          },
+          { $set: { order_id: orderId, is_print_source: true } }
+        );
+      }
+    }
+
+    if (!printUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'URL file cetak belum ditemukan di server. Pastikan file cetak sudah diupload/register.',
+      });
+    }
+
+    // Jika ada file awal (misal foto strip utama) yang ikut dikirim bersama queue-print, tautkan sekalian
+    const initialAssetDocs = initialFiles.length > 0
+      ? await MediaAsset.find({ filename: { $in: initialFiles } }).lean()
+      : [];
+    const initialAssetMap = new Map(initialAssetDocs.map((a) => [a.filename, a]));
+    const incomingMediaAssets = initialFiles.map((fname) => {
+      const found = initialAssetMap.get(fname);
+      return {
+        filename: fname,
+        url: found ? found.url : '',
+        fileId: found ? found.fileId : '',
+        storage_account_id: found ? (found.storage_account_id || 'primary') : 'primary',
+        type: found ? inferMediaType(found.type, fname) : inferMediaType('', fname),
+      };
+    });
+
+    if (initialFiles.length > 0 && !isAddon) {
+      await MediaAsset.updateMany({ filename: { $in: initialFiles } }, { $set: { order_id: orderId } });
+    }
+
+    const baseUrl = getBaseUrl(req);
+    const stableDownloadUrl = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}`;
+    const resolvedQty = clampPrintQty(
+      req.body.print_qty ?? req.body.qty ?? existingOrder?.print_qty,
+      1,
+      effective.maxPrintQty
+    );
+
+    const paperType = detectPaperType(pkg || existingOrder?.package_name, frameInfo || existingOrder?.frame_info);
+    const { autoPrintFields, shouldHoldQr, skipAutoMode } = buildAutoPrintFields(
+      setting,
+      paperType,
+      resolvedQty,
+      Boolean(printUrl)
+    );
+
+    // Idempotent guard: jika order sudah terlanjur di-queue / sedang dicetak / selesai cetak, jangan reset antrean
+    const alreadyActiveOrDone = Boolean(
+      existingOrder &&
+      (
+        existingOrder.print_status === 1 ||
+        ['queued', 'claimed', 'waiting_paper', 'printing', 'completed', 'skipped'].includes(
+          String(existingOrder.auto_print_state || 'none')
+        )
+      )
+    );
+
+    let finalState = autoPrintFields.auto_print_state;
+    let finalQrReleased = autoPrintFields.qr_released;
+    let finalWaitForPrint = shouldHoldQr;
+    let finalDownloadUrl = stableDownloadUrl;
+    let finalUploadStatus = uploadComplete ? 'completed' : 'uploading';
+    let finalExpectedCount = expectedMediaCount;
+
+    if (existingOrder) {
+      existingOrder.parent_order_id = parentOrderId || existingOrder.parent_order_id;
+      existingOrder.is_addon = Boolean(isAddon || existingOrder.is_addon);
+      if (!existingOrder.event_id && activeEvent) {
+        existingOrder.event_id = activeEvent._id;
+        existingOrder.event_slug = activeEvent.slug || '';
+        existingOrder.event_name = activeEvent.name || '';
+      }
+      if (frameInfo) existingOrder.frame_info = frameInfo;
+      existingOrder.status = 'lunas';
+
+      const merged = incomingMediaAssets.length > 0
+        ? mergeMediaAssets(existingOrder.media_assets, incomingMediaAssets)
+        : (existingOrder.media_assets || []);
+
+      if (incomingMediaAssets.length > 0) {
+        existingOrder.media_assets = merged;
+        existingOrder.all_files = merged.map((m) => m.filename).join(',');
+        existingOrder.markModified('media_assets');
+      }
+      if (!existingOrder.media_link) {
+        existingOrder.media_link = stableDownloadUrl;
+      }
+
+      const galleryCount = countGalleryAssets(merged);
+      if (expectedMediaCount > 0) {
+        existingOrder.expected_media_count = Math.max(
+          parseNonNegInt(existingOrder.expected_media_count, 0),
+          expectedMediaCount
+        );
+      }
+
+      const alreadyFinalized =
+        existingOrder.media_upload_status === 'completed' &&
+        galleryCount > 0 &&
+        (!existingOrder.expected_media_count || galleryCount >= existingOrder.expected_media_count);
+
+      if (!alreadyFinalized) {
+        existingOrder.media_upload_status =
+          uploadComplete || (existingOrder.expected_media_count > 0 && galleryCount >= existingOrder.expected_media_count)
+            ? 'completed'
+            : 'uploading';
+      }
+
+      if (!alreadyActiveOrDone) {
+        existingOrder.print_url = printUrl;
+        existingOrder.print_file_id = printFileId;
+        existingOrder.print_storage_account_id = printStorageAccountId;
+        existingOrder.print_qty = resolvedQty;
+        existingOrder.printed_count = 0;
+        existingOrder.printed_steps = Array(resolvedQty).fill(false);
+        existingOrder.print_status = 0;
+        Object.assign(existingOrder, autoPrintFields);
+      } else if (skipAutoMode && !existingOrder.qr_released) {
+        existingOrder.auto_print_state = 'skipped';
+        existingOrder.auto_print_printer_status = 'SKIPPED_AUTO_MODE';
+        existingOrder.qr_released = true;
+        existingOrder.qr_released_by = 'operator_bypass';
+        existingOrder.qr_released_at = new Date();
+      }
+
+      await existingOrder.save();
+
+      finalState = existingOrder.auto_print_state || 'none';
+      finalQrReleased =
+        Boolean(existingOrder.qr_released) ||
+        existingOrder.print_status === 1 ||
+        skipAutoMode ||
+        !setting.auto_print_enabled ||
+        !setting.auto_print_wait_qr;
+      finalWaitForPrint = !finalQrReleased;
+      finalDownloadUrl = existingOrder.media_link || stableDownloadUrl;
+      finalUploadStatus = existingOrder.media_upload_status || 'uploading';
+      finalExpectedCount = parseNonNegInt(existingOrder.expected_media_count, 0);
+    } else {
+      const isFreeMode = effective.isFreeMode;
+
+      let unitPrice = effective.prices.strip;
+      if (pkg === 'news') unitPrice = effective.prices.news;
+      else if (pkg === 'strip_promo') unitPrice = effective.prices.strip_promo;
+
+      const totalAmount = isFreeMode ? 0 : unitPrice * resolvedQty;
+      const galleryCount = countGalleryAssets(incomingMediaAssets);
+      finalUploadStatus =
+        uploadComplete || (expectedMediaCount > 0 && galleryCount >= expectedMediaCount)
+          ? 'completed'
+          : 'uploading';
+
+      await Transaction.create({
+        order_id: orderId,
+        parent_order_id: parentOrderId,
+        is_addon: isAddon,
+        event_id: activeEvent ? activeEvent._id : null,
+        event_slug: activeEvent ? activeEvent.slug : '',
+        event_name: activeEvent ? activeEvent.name : '',
+        package_name: `${pkg}${isAddon ? ' (CETAK ULANG)' : ''}${resolvedQty > 1 ? ` (${resolvedQty}x)` : ''}${isFreeMode ? ' (MODE GRATIS)' : ''}`,
+        frame_info: frameInfo,
+        unit_price: isFreeMode ? 0 : unitPrice,
+        original_amount: totalAmount,
+        discount_amount: 0,
+        voucher_code: '',
+        amount: totalAmount,
+        status: 'lunas',
+        payment_method: isFreeMode ? getSafeFreePaymentMethod() : 'qris',
+        media_link: stableDownloadUrl,
+        all_files: incomingMediaAssets.map((m) => m.filename).join(','),
+        media_upload_status: finalUploadStatus,
+        expected_media_count: expectedMediaCount,
+        print_url: printUrl,
+        print_file_id: printFileId,
+        print_storage_account_id: printStorageAccountId,
+        print_qty: resolvedQty,
+        printed_count: 0,
+        printed_steps: Array(resolvedQty).fill(false),
+        print_status: 0,
+        created_at_wib: clientSqlDatetime,
+        media_assets: incomingMediaAssets,
+        ...autoPrintFields,
+      });
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        message: 'File cetak langsung masuk antrean printer!',
+        order_id: orderId,
+        download_url: finalDownloadUrl,
+        stable_download_url: stableDownloadUrl,
+        print_url: printUrl,
+        print_qty: resolvedQty,
+        media_upload_status: finalUploadStatus,
+        expected_media_count: finalExpectedCount,
+        auto_print_state: finalState,
+        auto_print_paper_type: paperType,
+        wait_for_print: finalWaitForPrint,
+        qr_released: finalQrReleased,
+        skip_auto_print_mode: skipAutoMode,
+        qr_timeout_sec: toNum(setting.auto_print_qr_timeout_sec, 45),
+        bridge_online: isBridgeOnline(setting),
+        already_queued: alreadyActiveOrDone,
+        event_id: activeEvent ? String(activeEvent._id) : null,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 7B. POST /wp-json/photobooth/v1/session/attach-media (BACKGROUND UPLOAD: Susulkan 5-6 file QR tanpa menyentuh status printer)
+exports.attachSessionMedia = async (req, res) => {
+  try {
+    const orderId = String(req.body.order_id || '').trim();
+    const isAddon = parseBoolFlag(req.body.is_addon);
+    const isFinal = parseBoolFlag(req.body.is_final) || parseBoolFlag(req.body.upload_complete);
+    const expectedMediaCount = parseNonNegInt(req.body.expected_media_count, 0);
+    const rawFiles = Array.isArray(req.body.files)
+      ? req.body.files.map((f) => String(f).trim()).filter(Boolean)
+      : [];
+    const rawAssets = Array.isArray(req.body.assets) ? req.body.assets : [];
+
+    if (!orderId || (rawFiles.length === 0 && rawAssets.length === 0)) {
+      return res.status(400).json({
+        success: false,
+        message: 'order_id dan files/assets wajib diisi.',
+      });
+    }
+
+    const trx = await Transaction.findOne({ order_id: orderId });
+    if (!trx) {
+      return res.status(404).json({ success: false, message: 'Transaksi tidak ditemukan.' });
+    }
+
+    const inlineAssetNames = [];
+    for (const item of rawAssets) {
+      const fname = String(item?.filename || '').trim();
+      const url = String(item?.url || '').trim();
+      if (!fname) continue;
+      inlineAssetNames.push(fname);
+
+      if (url) {
+        let storageAccId = String(item?.storage_account_id || '').trim();
+        if (!storageAccId) {
+          const matched = await imagekit.getAccountByUrl(url);
+          storageAccId = matched ? matched.id : 'primary';
+        }
+        const resolvedType = inferMediaType(item?.type, fname);
+        await MediaAsset.findOneAndUpdate(
+          { filename: fname },
+          {
+            $set: {
+              filename: fname,
+              url,
+              fileId: String(item?.fileId || '').trim(),
+              storage_account_id: storageAccId,
+              type: resolvedType,
+              is_print_source: resolvedType === 'print',
+              ...(!isAddon && !trx.is_addon ? { order_id: orderId } : {}),
+            },
+          },
+          { upsert: true }
+        );
+      }
+    }
+
+    const allTargetNames = [...new Set([...rawFiles, ...inlineAssetNames])];
+    const assetDocs = await MediaAsset.find({ filename: { $in: allTargetNames } }).lean();
+    const assetMap = new Map(assetDocs.map((a) => [a.filename, a]));
+
+    if (!isAddon && !trx.is_addon) {
+      await MediaAsset.updateMany({ filename: { $in: allTargetNames } }, { $set: { order_id: orderId } });
+    } else {
+      await MediaAsset.updateMany(
+        {
+          filename: { $in: allTargetNames },
+          $or: [{ order_id: { $exists: false } }, { order_id: '' }, { order_id: null }],
+        },
+        { $set: { order_id: orderId } }
+      );
+    }
+
+    const incomingMediaAssets = allTargetNames.map((fname) => {
+      const found = assetMap.get(fname);
+      return {
+        filename: fname,
+        url: found ? found.url : '',
+        fileId: found ? found.fileId : '',
+        storage_account_id: found ? (found.storage_account_id || 'primary') : 'primary',
+        type: found ? inferMediaType(found.type, fname) : inferMediaType('', fname),
+      };
+    });
+
+    const mergedAssets = mergeMediaAssets(trx.media_assets, incomingMediaAssets);
+    const allFilesStr = mergedAssets.map((a) => a.filename).join(',');
+    const encodedFiles = Buffer.from(allFilesStr, 'utf8').toString('base64');
+    const baseUrl = getBaseUrl(req);
+    const masterLink = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}&f=${encodeURIComponent(encodedFiles)}`;
+
+    const galleryCount = countGalleryAssets(mergedAssets);
+    if (expectedMediaCount > 0) {
+      trx.expected_media_count = Math.max(parseNonNegInt(trx.expected_media_count, 0), expectedMediaCount);
+    }
+
+    if (isFinal) {
+      trx.media_upload_status = 'completed';
+      if (galleryCount > 0) {
+        trx.expected_media_count = galleryCount;
+      }
+    } else if (trx.expected_media_count > 0 && galleryCount >= trx.expected_media_count) {
+      trx.media_upload_status = 'completed';
+    } else if (trx.media_upload_status !== 'completed') {
+      trx.media_upload_status = 'uploading';
+    }
+
+    trx.media_assets = mergedAssets;
+    trx.all_files = allFilesStr;
+    trx.media_link = masterLink;
+    trx.markModified('media_assets');
+    await trx.save();
+
+    return res.json({
+      success: true,
+      data: {
+        order_id: trx.order_id,
+        total_files: mergedAssets.length,
+        gallery_files_count: galleryCount,
+        media_upload_status: trx.media_upload_status,
+        expected_media_count: parseNonNegInt(trx.expected_media_count, 0),
+        download_url: masterLink,
+        stable_download_url: `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}`,
+        auto_print_state: trx.auto_print_state || 'none',
+        qr_released: Boolean(trx.qr_released),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 7. POST /wp-json/photobooth/v1/session/finalize (Kompatibel Penuh: Single-Step lama & Print-First baru tanpa double-print)
 exports.finalizeSession = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -817,7 +1339,7 @@ exports.finalizeSession = async (req, res) => {
 
     const assetMap = new Map(assetDocs.map((a) => [a.filename, a]));
 
-    const mediaAssets = effectiveFiles.map((fname) => {
+    const incomingMediaAssets = effectiveFiles.map((fname) => {
       const found = assetMap.get(fname);
       return {
         filename: fname,
@@ -828,11 +1350,17 @@ exports.finalizeSession = async (req, res) => {
       };
     });
 
+    const mergedMediaAssets = existingOrder
+      ? mergeMediaAssets(existingOrder.media_assets, incomingMediaAssets)
+      : incomingMediaAssets;
+
+    const finalGalleryCount = countGalleryAssets(mergedMediaAssets) || mergedMediaAssets.length;
+
     // Tentukan file sumber cetak (prioritas print_filename, fallback ke asset print/photo)
     const fallbackPrintAsset =
-      mediaAssets.find((a) => a.type === 'print' && a.url) ||
-      mediaAssets.find((a) => a.type === 'photo' && a.url) ||
-      mediaAssets[0] ||
+      mergedMediaAssets.find((a) => a.type === 'print' && a.url) ||
+      mergedMediaAssets.find((a) => a.type === 'photo' && a.url) ||
+      mergedMediaAssets[0] ||
       null;
     const printAsset = printFilename ? assetMap.get(printFilename) : null;
     const printUrl = printAsset ? printAsset.url : (fallbackPrintAsset?.url || '');
@@ -854,10 +1382,11 @@ exports.finalizeSession = async (req, res) => {
       );
     }
 
-    const allFilesStr = effectiveFiles.join(',');
+    const allFilesStr = mergedMediaAssets.map((a) => a.filename).join(',');
     const encodedFiles = Buffer.from(allFilesStr, 'utf8').toString('base64');
     const baseUrl = getBaseUrl(req);
     const masterLink = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}&f=${encodeURIComponent(encodedFiles)}`;
+    const stableDownloadUrl = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}`;
 
     const resolvedQty = clampPrintQty(
       req.body.print_qty ?? req.body.qty ?? existingOrder?.print_qty,
@@ -865,29 +1394,28 @@ exports.finalizeSession = async (req, res) => {
       effective.maxPrintQty
     );
 
-    // Tentukan status antrean Auto-Print & apakah QR ditahan sampai printer mencetak
     const paperType = detectPaperType(pkg || existingOrder?.package_name, frameInfo || existingOrder?.frame_info);
-    const activeMode = setting.auto_print_mode || 'both';
-    const matchesActiveMode = activeMode === 'both' || activeMode === paperType;
-    const shouldAutoPrint = Boolean(setting.auto_print_enabled) && matchesActiveMode && Boolean(printUrl);
-    const shouldHoldQr = shouldAutoPrint && Boolean(setting.auto_print_wait_qr);
+    const { autoPrintFields, shouldHoldQr, skipAutoMode } = buildAutoPrintFields(
+      setting,
+      paperType,
+      resolvedQty,
+      Boolean(printUrl)
+    );
 
-    const autoPrintFields = {
-      auto_print_state: shouldAutoPrint ? 'queued' : 'none',
-      auto_print_paper_type: paperType,
-      auto_print_current_copy: 0,
-      auto_print_copies_remaining: shouldAutoPrint ? resolvedQty : 0,
-      auto_print_attempts: 0,
-      auto_print_claimed_by: '',
-      auto_print_claimed_at: null,
-      auto_print_started_at: null,
-      auto_print_completed_at: null,
-      auto_print_printer_status: shouldAutoPrint ? 'QUEUED' : 'MANUAL',
-      auto_print_error: '',
-      qr_released: !shouldHoldQr,
-      qr_released_by: shouldHoldQr ? '' : 'auto_disabled',
-      qr_released_at: shouldHoldQr ? null : new Date(),
-    };
+    // Deteksi apakah order sudah lebih dulu masuk antrean printer via /session/queue-print
+    const alreadyQueuedOrPrinted = Boolean(
+      existingOrder &&
+      (
+        existingOrder.print_status === 1 ||
+        ['queued', 'claimed', 'waiting_paper', 'printing', 'completed', 'skipped'].includes(
+          String(existingOrder.auto_print_state || 'none')
+        )
+      )
+    );
+
+    let responseAutoState = autoPrintFields.auto_print_state;
+    let responseWaitForPrint = shouldHoldQr;
+    let responseQrReleased = !shouldHoldQr;
 
     if (existingOrder) {
       existingOrder.parent_order_id = parentOrderId || existingOrder.parent_order_id;
@@ -901,16 +1429,46 @@ exports.finalizeSession = async (req, res) => {
       existingOrder.status = 'lunas';
       existingOrder.media_link = masterLink;
       existingOrder.all_files = allFilesStr;
-      existingOrder.print_url = printUrl;
-      existingOrder.print_file_id = printFileId;
-      existingOrder.print_storage_account_id = printStorageAccountId;
-      existingOrder.print_qty = resolvedQty;
-      existingOrder.printed_count = 0;
-      existingOrder.printed_steps = Array(resolvedQty).fill(false);
-      existingOrder.print_status = 0;
-      existingOrder.media_assets = mediaAssets;
-      Object.assign(existingOrder, autoPrintFields);
+      existingOrder.media_assets = mergedMediaAssets;
+      existingOrder.media_upload_status = 'completed';
+      existingOrder.expected_media_count = finalGalleryCount;
+      existingOrder.markModified('media_assets');
+
+      if (!alreadyQueuedOrPrinted) {
+        existingOrder.print_url = printUrl;
+        existingOrder.print_file_id = printFileId;
+        existingOrder.print_storage_account_id = printStorageAccountId;
+        existingOrder.print_qty = resolvedQty;
+        existingOrder.printed_count = 0;
+        existingOrder.printed_steps = Array(resolvedQty).fill(false);
+        existingOrder.print_status = 0;
+        Object.assign(existingOrder, autoPrintFields);
+      } else {
+        // Jangan reset status cetak yang sedang jalan/selesai; hanya isi print_url jika belum ada dan belum selesai cetak
+        if (existingOrder.print_status === 0 && !existingOrder.print_url && printUrl) {
+          existingOrder.print_url = printUrl;
+          existingOrder.print_file_id = printFileId;
+          existingOrder.print_storage_account_id = printStorageAccountId;
+        }
+        if (skipAutoMode && !existingOrder.qr_released) {
+          existingOrder.auto_print_state = 'skipped';
+          existingOrder.auto_print_printer_status = 'SKIPPED_AUTO_MODE';
+          existingOrder.qr_released = true;
+          existingOrder.qr_released_by = 'operator_bypass';
+          existingOrder.qr_released_at = new Date();
+        }
+      }
+
       await existingOrder.save();
+
+      responseAutoState = existingOrder.auto_print_state || 'none';
+      responseQrReleased =
+        Boolean(existingOrder.qr_released) ||
+        existingOrder.print_status === 1 ||
+        skipAutoMode ||
+        !setting.auto_print_enabled ||
+        !setting.auto_print_wait_qr;
+      responseWaitForPrint = !responseQrReleased;
     } else {
       const isFreeMode = effective.isFreeMode;
 
@@ -938,6 +1496,8 @@ exports.finalizeSession = async (req, res) => {
         payment_method: isFreeMode ? getSafeFreePaymentMethod() : 'qris',
         media_link: masterLink,
         all_files: allFilesStr,
+        media_upload_status: 'completed',
+        expected_media_count: finalGalleryCount,
         print_url: printUrl,
         print_file_id: printFileId,
         print_storage_account_id: printStorageAccountId,
@@ -946,7 +1506,7 @@ exports.finalizeSession = async (req, res) => {
         printed_steps: Array(resolvedQty).fill(false),
         print_status: 0,
         created_at_wib: clientSqlDatetime,
-        media_assets: mediaAssets,
+        media_assets: mergedMediaAssets,
         ...autoPrintFields,
       });
     }
@@ -956,11 +1516,16 @@ exports.finalizeSession = async (req, res) => {
       data: {
         message: 'Sesi berhasil disimpan',
         download_url: masterLink,
+        stable_download_url: stableDownloadUrl,
         print_qty: resolvedQty,
-        auto_print_state: autoPrintFields.auto_print_state,
+        media_upload_status: 'completed',
+        expected_media_count: finalGalleryCount,
+        auto_print_state: responseAutoState,
         auto_print_paper_type: paperType,
-        wait_for_print: shouldHoldQr,
-        qr_released: !shouldHoldQr,
+        wait_for_print: responseWaitForPrint,
+        qr_released: responseQrReleased,
+        skip_auto_print_mode: skipAutoMode,
+        already_queued: alreadyQueuedOrPrinted,
         qr_timeout_sec: toNum(setting.auto_print_qr_timeout_sec, 45),
         bridge_online: isBridgeOnline(setting),
         event_id: activeEvent ? String(activeEvent._id) : null,
@@ -983,7 +1548,7 @@ exports.getPrintStatus = async (req, res) => {
     const [trx, setting] = await Promise.all([
       Transaction.findOne({ order_id: orderId })
         .select(
-          'order_id media_link print_qty printed_count print_status auto_print_state auto_print_paper_type auto_print_current_copy auto_print_printer_status auto_print_error qr_released qr_released_by'
+          'order_id media_link media_assets media_upload_status expected_media_count print_qty printed_count print_status auto_print_state auto_print_paper_type auto_print_current_copy auto_print_printer_status auto_print_error qr_released qr_released_by'
         )
         .lean(),
       Setting.getGlobal(),
@@ -994,18 +1559,48 @@ exports.getPrintStatus = async (req, res) => {
     }
 
     const bridgeOnline = isBridgeOnline(setting);
+    const skipAutoMode = isSkipAutoPrintMode(setting);
+
+    // Jika operator mengaktifkan Mode Skip Cetak Otomatis saat tablet sedang menunggu, lepas QR seketika di DB
+    let currentState = trx.auto_print_state || 'none';
+    let currentQrReleasedBy = trx.qr_released_by || '';
+    if (
+      skipAutoMode &&
+      (!trx.qr_released || ['queued', 'claimed', 'waiting_paper'].includes(currentState))
+    ) {
+      currentState = 'skipped';
+      currentQrReleasedBy = 'operator_bypass';
+      await Transaction.updateOne(
+        { order_id: orderId },
+        {
+          $set: {
+            auto_print_state: 'skipped',
+            auto_print_printer_status: 'SKIPPED_AUTO_MODE',
+            auto_print_error: '',
+            qr_released: true,
+            qr_released_by: 'operator_bypass',
+            qr_released_at: new Date(),
+          },
+        }
+      );
+    }
+
     const qrReleased =
       Boolean(trx.qr_released) ||
+      skipAutoMode ||
       trx.print_status === 1 ||
-      ['printing', 'completed', 'skipped', 'none'].includes(trx.auto_print_state || 'none') ||
+      ['printing', 'completed', 'skipped', 'none'].includes(currentState) ||
       !setting.auto_print_enabled ||
       !setting.auto_print_wait_qr;
+
+    const baseUrl = getBaseUrl(req);
+    const fallbackUrl = `${baseUrl}/download-foto?oid=${encodeURIComponent(trx.order_id)}`;
 
     return res.json({
       success: true,
       data: {
         order_id: trx.order_id,
-        auto_print_state: trx.auto_print_state || 'none',
+        auto_print_state: currentState,
         paper_type: trx.auto_print_paper_type || 'strip',
         print_qty: trx.print_qty || 1,
         printed_count: trx.printed_count || 0,
@@ -1013,11 +1608,19 @@ exports.getPrintStatus = async (req, res) => {
         printer_status: trx.auto_print_printer_status || '',
         error: trx.auto_print_error || '',
         qr_released: qrReleased,
-        qr_released_by: trx.qr_released_by || (qrReleased ? 'printer' : ''),
-        download_url: trx.media_link || '',
+        qr_released_by: currentQrReleasedBy || (qrReleased ? 'printer' : ''),
+        skip_auto_print_mode: skipAutoMode,
+        media_upload_status: trx.media_upload_status || 'completed',
+        expected_media_count: parseNonNegInt(trx.expected_media_count, 0),
+        download_url: trx.media_link || fallbackUrl,
+        stable_download_url: fallbackUrl,
+        uploaded_media_count: Array.isArray(trx.media_assets) ? trx.media_assets.length : 0,
         bridge_online: bridgeOnline,
         qr_timeout_sec: toNum(setting.auto_print_qr_timeout_sec, 45),
-        message: buildTabletPrintMessage({ ...trx, qr_released: qrReleased }, bridgeOnline),
+        message: buildTabletPrintMessage(
+          { ...trx, auto_print_state: currentState, qr_released: qrReleased },
+          bridgeOnline
+        ),
       },
     });
   } catch (err) {
@@ -1045,13 +1648,16 @@ exports.releaseQrOnTimeout = async (req, res) => {
       await trx.save();
     }
 
+    const baseUrl = getBaseUrl(req);
+    const fallbackUrl = `${baseUrl}/download-foto?oid=${encodeURIComponent(trx.order_id)}`;
+
     return res.json({
       success: true,
       data: {
         order_id: trx.order_id,
         qr_released: true,
         qr_released_by: trx.qr_released_by,
-        download_url: trx.media_link || '',
+        download_url: trx.media_link || fallbackUrl,
       },
     });
   } catch (err) {

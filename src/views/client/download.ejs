@@ -57,6 +57,11 @@
   const footerNoteText = (theme.footer_note || '').trim();
   const customWelcome = (theme.custom_welcome_text || '').trim();
   const captionHandle = (igHandle ? igHandle.replace(/^@+/, '') : brandTitle.toLowerCase().replace(/\s+/g, ''));
+
+  const safeUploadStatus = (typeof uploadStatus !== 'undefined' && uploadStatus) ? String(uploadStatus) : 'completed';
+  const safeExpectedCount = (typeof expectedMediaCount !== 'undefined' && Number(expectedMediaCount) > 0)
+    ? Math.floor(Number(expectedMediaCount))
+    : 0;
 %>
 <head>
   <meta charset="UTF-8" />
@@ -689,6 +694,19 @@
       align-items: center;
       justify-content: center;
       gap: 7px;
+      flex-wrap: wrap;
+      text-align: center;
+    }
+    .neo-sync-reload-btn {
+      background: #facc15;
+      color: #1c1917;
+      border: none;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
     }
 
     /* Category Tabs */
@@ -1125,10 +1143,11 @@
     const hasFrameCat = availableCats.some(function(c) { return c.key === 'frame'; });
     const hasLiveCat = availableCats.some(function(c) { return c.key === 'live' || c.key === 'video'; });
     const hasRawCat = availableCats.some(function(c) { return c.key === 'raw'; });
-    // Mode Addons hanya mengunggah Frame & Live Photo (tanpa RAW/GIF), jadi langsung dianggap selesai tanpa banner tunggu
+    const isExplicitUploading = safeUploadStatus === 'pending' || safeUploadStatus === 'uploading';
+    // Mode Addons hanya mengunggah Frame & Live Photo (tanpa RAW/GIF); jangan override jika server masih menandai 'uploading'
     const isAddonGallery =
       (typeof isAddon !== 'undefined' && Boolean(isAddon)) ||
-      (hasFrameCat && hasLiveCat && !hasRawCat);
+      (!isExplicitUploading && safeExpectedCount === 0 && hasFrameCat && hasLiveCat && !hasRawCat);
     const shouldShowSyncBanner = !isUploadComplete && !isAddonGallery;
   %>
 
@@ -1139,10 +1158,31 @@
           <div class="state-icon" style="background: linear-gradient(135deg, #facc15, #fb923c);">
             <i class="ri-loader-4-line spin-anim"></i>
           </div>
-          <h2>Merakit Galeri...</h2>
-          <p>Mesin sedang mengunggah Foto &amp; Live Video kamu.<br />Halaman akan otomatis terbuka dalam beberapa detik.</p>
+          <h2>Menyiapkan Galeri...</h2>
+          <p>Foto cetak kamu sudah dikirim ke printer, dan mesin sedang mengunggah Foto HD, Live Video &amp; GIF ke galeri ini.<br />Halaman akan otomatis terbuka begitu file pertama masuk.</p>
         </div>
-        <script>setTimeout(() => location.reload(), 3000);</script>
+        <script>
+          (function() {
+            let tries = 0;
+            const pollEmpty = setInterval(async function() {
+              tries++;
+              if (tries > 90) {
+                clearInterval(pollEmpty);
+                return;
+              }
+              try {
+                const res = await fetch(window.location.href, { cache: 'no-store' });
+                const html = await res.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const nextApp = doc.getElementById('pb-neo-app');
+                if (nextApp && parseInt(nextApp.dataset.totalPosts || '0', 10) > 0) {
+                  clearInterval(pollEmpty);
+                  location.reload();
+                }
+              } catch (_) {}
+            }, 2000);
+          })();
+        </script>
       <% } else { %>
         <div class="state-card">
           <div class="state-icon" style="background: linear-gradient(135deg, #fb7185, #ef4444); color: #fff;">
@@ -1154,7 +1194,12 @@
       <% } %>
     </div>
   <% } else { %>
-    <div id="pb-neo-app" data-total-posts="<%= totalPosts %>">
+    <div
+      id="pb-neo-app"
+      data-total-posts="<%= totalPosts %>"
+      data-upload-complete="<%= shouldShowSyncBanner ? '0' : '1' %>"
+      data-has-ar="<%= liveArUrl ? '1' : '0' %>"
+    >
       <div class="neo-shell">
 
         <!-- TOP BRAND BAR (DINAMIS PER EVENT) -->
@@ -1259,24 +1304,66 @@
           </a>
         <% } %>
 
-        <!-- SYNC PROGRESS BANNER (OTOMATIS NONAKTIF UNTUK MODE ADDONS) -->
+        <!-- SYNC PROGRESS BANNER (OTOMATIS AUTO-SYNC FILE BACKGROUND PRINT-FIRST) -->
         <% if (shouldShowSyncBanner) { %>
-          <div class="neo-sync-banner">
+          <div class="neo-sync-banner" id="neo-sync-banner">
             <i class="ri-loader-4-line spin-anim"></i>
-            <span>Sedang mengunggah sisa fotomu... (Auto-refresh)</span>
+            <span id="neo-sync-banner-text">
+              <% if (safeExpectedCount > 0) { %>
+                Sedang mengunggah sisa fotomu (<%= totalPosts %>/<%= safeExpectedCount %> file masuk)...
+              <% } else { %>
+                Sedang mengunggah sisa fotomu (<%= totalPosts %> file masuk)...
+              <% } %>
+            </span>
           </div>
           <script>
-            setInterval(async function() {
-              try {
-                const res = await fetch(window.location.href, { cache: 'no-store' });
-                const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-                const newApp = doc.getElementById('pb-neo-app');
-                const curApp = document.getElementById('pb-neo-app');
-                if (newApp && curApp && parseInt(newApp.dataset.totalPosts || '0', 10) > parseInt(curApp.dataset.totalPosts || '0', 10)) {
-                  location.reload();
+            (function() {
+              let syncChecks = 0;
+              const syncTimer = setInterval(async function() {
+                syncChecks++;
+                if (syncChecks > 72) {
+                  clearInterval(syncTimer);
+                  const banner = document.getElementById('neo-sync-banner');
+                  if (banner) banner.style.display = 'none';
+                  return;
                 }
-              } catch (e) {}
-            }, 4000);
+                try {
+                  const res = await fetch(window.location.href, { cache: 'no-store' });
+                  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+                  const newApp = doc.getElementById('pb-neo-app');
+                  const curApp = document.getElementById('pb-neo-app');
+                  if (!newApp || !curApp) return;
+
+                  const newTotal = parseInt(newApp.dataset.totalPosts || '0', 10);
+                  const curTotal = parseInt(curApp.dataset.totalPosts || '0', 10);
+                  const newDone = newApp.dataset.uploadComplete === '1';
+                  const newHasAr = newApp.dataset.hasAr === '1';
+                  const curHasAr = curApp.dataset.hasAr === '1';
+
+                  if (newTotal > curTotal || (newHasAr && !curHasAr)) {
+                    if (window.__pbSaveAllActive) {
+                      const banner = document.getElementById('neo-sync-banner');
+                      if (banner) {
+                        banner.innerHTML =
+                          '<i class="ri-sparkling-2-fill"></i>' +
+                          '<span>' + newTotal + ' file sudah tersedia!</span>' +
+                          '<button type="button" class="neo-sync-reload-btn" onclick="location.reload()">Muat Ulang Galeri</button>';
+                      }
+                      return;
+                    }
+                    clearInterval(syncTimer);
+                    location.reload();
+                    return;
+                  }
+
+                  if (newDone) {
+                    clearInterval(syncTimer);
+                    const banner = document.getElementById('neo-sync-banner');
+                    if (banner) banner.style.display = 'none';
+                  }
+                } catch (_) {}
+              }, 2500);
+            })();
           </script>
         <% } %>
 
@@ -1368,6 +1455,8 @@
         const DL_ACCENT_1     = <%- JSON.stringify(tokens.accent1).replace(/</g, '\\u003c') %>;
         const DL_ACCENT_2     = <%- JSON.stringify(tokens.accent2).replace(/</g, '\\u003c') %>;
         const DL_SURFACE_SOFT = <%- JSON.stringify(tokens.surfaceSoft).replace(/</g, '\\u003c') %>;
+
+        window.__pbSaveAllActive = false;
 
         function getContrastHex(hex) {
           const clean = String(hex || '').replace('#', '');
@@ -1512,6 +1601,15 @@
             .join('');
         }
 
+        function syncSaveAllActiveFlag() {
+          window.__pbSaveAllActive = Boolean(
+            saveAllBusy ||
+            androidPhase === 'awaiting_permission' ||
+            androidPhase === 'downloading' ||
+            (iosBatches.length > 0 && iosBatchCursor < iosBatches.length)
+          );
+        }
+
         function setDefaultSaveAllUI() {
           if (saveAllCard) saveAllCard.classList.remove('is-awaiting-permission');
           if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
@@ -1546,6 +1644,11 @@
             }
           }
         }
+
+        let iosBatches = [];
+        let iosBatchCursor = 0;
+        let androidPhase = 'idle'; // 'idle' | 'awaiting_permission' | 'downloading'
+        let saveAllBusy = false;
 
         setDefaultSaveAllUI();
 
@@ -1918,11 +2021,6 @@
         // =====================================================================
         // UNDUH SEMUA KE GALERI (2-STEP JEDA IZIN BROWSER ANDROID + iOS SHARE)
         // =====================================================================
-        let iosBatches = [];
-        let iosBatchCursor = 0;
-        let androidPhase = 'idle'; // 'idle' | 'awaiting_permission' | 'downloading'
-        let saveAllBusy = false;
-
         function setSaveAllProgress(done, total) {
           if (!saveAllProgressBar || !saveAllProgressFill) return;
           saveAllProgressBar.style.display = 'block';
@@ -1950,6 +2048,7 @@
 
           saveAllBusy = true;
           androidPhase = 'downloading';
+          syncSaveAllActiveFlag();
           btnDownloadAll.disabled = true;
           btnDownloadAll.classList.remove('is-done', 'is-ready-tap');
           if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
@@ -1976,6 +2075,7 @@
           if (total === 2) {
             saveAllBusy = false;
             androidPhase = 'idle';
+            syncSaveAllActiveFlag();
             btnDownloadAll.disabled = false;
             btnDownloadAll.classList.add('is-done');
             btnDownloadAllIcon.className = 'ri-check-double-fill';
@@ -1996,6 +2096,7 @@
           const remaining = total - 2;
           saveAllBusy = false;
           androidPhase = 'awaiting_permission';
+          syncSaveAllActiveFlag();
 
           if (saveAllCard) saveAllCard.classList.add('is-awaiting-permission');
           btnDownloadAll.disabled = false;
@@ -2024,6 +2125,7 @@
 
           saveAllBusy = true;
           androidPhase = 'downloading';
+          syncSaveAllActiveFlag();
           if (saveAllCard) saveAllCard.classList.remove('is-awaiting-permission');
           if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
           btnDownloadAll.disabled = true;
@@ -2050,6 +2152,7 @@
         function finishAndroidDownloadAll(total) {
           saveAllBusy = false;
           androidPhase = 'idle';
+          syncSaveAllActiveFlag();
           if (saveAllCard) saveAllCard.classList.remove('is-awaiting-permission');
           if (saveAllSecondaryRow) saveAllSecondaryRow.style.display = 'none';
           btnDownloadAll.disabled = false;
@@ -2082,6 +2185,7 @@
           try {
             await navigator.share({ files: batch.files });
             iosBatchCursor += 1;
+            syncSaveAllActiveFlag();
 
             if (iosBatchCursor < iosBatches.length) {
               const nextBatch = iosBatches[iosBatchCursor];
@@ -2098,6 +2202,7 @@
 
             iosBatches = [];
             iosBatchCursor = 0;
+            syncSaveAllActiveFlag();
             if (saveAllCard) saveAllCard.classList.remove('is-awaiting-permission');
             btnDownloadAll.classList.remove('is-ready-tap');
             btnDownloadAll.classList.add('is-done');
@@ -2120,6 +2225,7 @@
             alert('Gagal membuka menu Simpan iPhone. Pastikan dibuka lewat browser Safari.');
             iosBatches = [];
             iosBatchCursor = 0;
+            syncSaveAllActiveFlag();
             setDefaultSaveAllUI();
           }
         }
@@ -2131,6 +2237,7 @@
           }
 
           saveAllBusy = true;
+          syncSaveAllActiveFlag();
           btnDownloadAll.disabled = true;
           btnDownloadAll.classList.remove('is-done', 'is-ready-tap');
           btnDownloadAllIcon.className = 'ri-loader-4-line spin-anim';
@@ -2172,6 +2279,7 @@
           btnDownloadAll.disabled = false;
 
           if (!validEntries.length) {
+            syncSaveAllActiveFlag();
             alert('Gagal menyiapkan file. Periksa koneksi internet lalu coba lagi.');
             setDefaultSaveAllUI();
             return;
@@ -2200,12 +2308,14 @@
           }
 
           if (!iosBatches.length) {
+            syncSaveAllActiveFlag();
             alert('Perangkat ini tidak mendukung simpan banyak file sekaligus. Gunakan tombol UNDUH HD di tiap item.');
             setDefaultSaveAllUI();
             return;
           }
 
           iosBatchCursor = 0;
+          syncSaveAllActiveFlag();
           const firstBatch = iosBatches[0];
           if (saveAllCard) saveAllCard.classList.add('is-awaiting-permission');
           btnDownloadAll.classList.add('is-ready-tap');

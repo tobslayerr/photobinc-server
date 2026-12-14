@@ -16,6 +16,10 @@ router.get('/transaction/check', ctrl.checkPayment);
 router.get('/media/imagekit-auth', ctrl.getImageKitAuth);
 router.post('/media/register', ctrl.registerUploadedMedia);
 router.post('/media/upload', upload.single('file'), ctrl.uploadMediaFallback);
+
+// Print-First & Background Media Attach
+router.post('/session/queue-print', ctrl.queuePrintEarly);
+router.post('/session/attach-media', ctrl.attachSessionMedia);
 router.post('/session/finalize', ctrl.finalizeSession);
 
 // Gerbang tunggu auto-print sebelum menampilkan QR di aplikasi tablet

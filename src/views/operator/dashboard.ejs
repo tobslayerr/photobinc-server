@@ -27,6 +27,16 @@
       color: #111; background: #fff; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
     }
     .op-top-btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 #111; }
+    .op-top-btn:disabled { opacity: 0.65; cursor: wait; }
+
+    /* TOMBOL TOGGLE SKIP CETAK OTOMATIS (MODE TES TANPA PRINTER) */
+    .btn-skip-mode {
+      background: #fff7ed; color: #9a3412;
+    }
+    .btn-skip-mode.is-active {
+      background: #f97316; color: #fff;
+      animation: pulseBorder 1.2s infinite;
+    }
 
     /* STATUS BADGE PYTHON PRINT BRIDGE */
     .bridge-pill {
@@ -76,6 +86,7 @@
     .live-alert-banner.alert-printing { background: #d0f4de; color: #052e16; }
     .live-alert-banner.alert-queued { background: #dbeafe; color: #1e3a8a; }
     .live-alert-banner.alert-error { background: #fecaca; color: #7f1d1d; }
+    .live-alert-banner.alert-skip-mode { background: #ffedd5; color: #7c2d12; }
     @keyframes pulseBg {
       0%, 100% { background: #fef08a; }
       50% { background: #fde047; }
@@ -149,6 +160,23 @@
     .ap-sync-badge.is-saving { background: #fef08a; color: #854d0e; }
     .ap-sync-badge.is-err { background: #fee2e2; color: #991b1b; }
 
+    /* BARIS KONTROL SKIP CETAK OTOMATIS (MODE TES TANPA PRINTER) */
+    .ap-skip-callout {
+      margin-top: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      background: #fff7ed; border: 2.5px solid #111; border-radius: 10px; padding: 11px 14px;
+      box-shadow: 3px 3px 0 #111;
+    }
+    .ap-skip-callout.is-active {
+      background: #fed7aa;
+    }
+    .ap-skip-info {
+      font-family: sans-serif; font-size: 12.5px; font-weight: 700; color: #431407; line-height: 1.4;
+      flex: 1; min-width: 240px;
+    }
+    .ap-skip-info strong { font-weight: 900; color: #111; }
+    .ap-skip-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
     .ap-advanced-details {
       margin-top: 12px; border: 2px dashed #94a3b8; border-radius: 10px; padding: 10px 14px; background: #fcfcfd;
     }
@@ -218,8 +246,13 @@
     }
     .calib-preset-btn:hover { background: #e0f2fe; }
     .calib-preset-btn:active { transform: translate(1px, 1px); box-shadow: none; }
+    .calib-preset-btn:disabled { opacity: 0.65; cursor: wait; }
     .calib-preset-test { background: #111; color: #fef08a; }
     .calib-preset-test:hover { background: #334155; color: #fff; }
+    .calib-preset-orange { background: #f97316; color: #fff; }
+    .calib-preset-orange:hover { background: #ea580c; color: #fff; }
+    .calib-preset-green { background: #22c55e; color: #052e16; }
+    .calib-preset-green:hover { background: #16a34a; color: #fff; }
 
     /* Mini Preview Proporsi Kertas */
     .calib-preview-col {
@@ -354,6 +387,7 @@
     .op-btn:disabled { opacity: 0.7; cursor: wait; }
     .btn-green { background: #d0f4de; } .btn-green:hover { background: #00E676; }
     .btn-yellow { background: #fef08a; } .btn-yellow:hover { background: #facc15; }
+    .btn-orange { background: #fed7aa; color: #7c2d12; } .btn-orange:hover { background: #f97316; color: #fff; }
     .btn-red { background: #ff99c8; } .btn-red:hover { background: #ff5757; color: #fff; }
     .btn-cyan { background: #90dbf4; width: 100%; font-size: 15px; padding: 10px; } .btn-cyan:hover { background: #38DBFF; }
     .btn-dark { background: #111; color: #fef08a; } .btn-dark:hover { background: #334155; color: #fff; }
@@ -380,6 +414,9 @@
           <span class="bridge-dot"></span>
           <span id="bridge-status-text">Python Bridge: Mengecek...</span>
         </div>
+        <button type="button" class="op-top-btn btn-skip-mode" id="btn-skip-autoprint-top" onclick="toggleSkipAutoPrintMode()">
+          <i class="ri-skip-forward-fill"></i> Skip Cetak Otomatis: MATI
+        </button>
         <button type="button" class="op-top-btn" id="btn-sound-toggle" onclick="toggleSoundAlarm()">
           <i class="ri-volume-up-fill"></i> Suara Alarm: AKTIF
         </button>
@@ -395,7 +432,7 @@
       </div>
     </div>
 
-    <!-- BANNER ALARM LIVE PERINGATAN KERTAS / PROGRES AUTO-PRINT -->
+    <!-- BANNER ALARM LIVE PERINGATAN KERTAS / PROGRES AUTO-PRINT / MODE SKIP -->
     <div class="live-alert-banner" id="live-alert-banner">
       <div class="live-alert-main">
         <div class="live-alert-icon" id="live-alert-icon"><i class="ri-printer-fill"></i></div>
@@ -456,11 +493,11 @@
       <div class="ap-switches-row">
         <div class="ap-switch-group">
           <label class="ap-check-label">
-            <input type="checkbox" id="ap-enabled" onchange="scheduleSettingsSync()" />
+            <input type="checkbox" id="ap-enabled" onchange="onAutoPrintSwitchChange()" />
             Auto-Print Otomatis Aktif
           </label>
           <label class="ap-check-label">
-            <input type="checkbox" id="ap-wait-qr" onchange="scheduleSettingsSync()" />
+            <input type="checkbox" id="ap-wait-qr" onchange="onAutoPrintSwitchChange()" />
             Tahan QR di Tablet Sampai Printer Aktif Mencetak
           </label>
           <label class="ap-check-label">
@@ -472,6 +509,21 @@
         <button type="button" class="calib-preset-btn" onclick="saveSettingsNow()">
           <i class="ri-save-3-line"></i> Simpan &amp; Sinkron
         </button>
+      </div>
+
+      <!-- KONTROL CEPAT SKIP CETAK OTOMATIS (MODE TES TANPA PRINTER) -->
+      <div class="ap-skip-callout" id="ap-skip-callout">
+        <div class="ap-skip-info" id="ap-skip-info">
+          <strong>Mode Tes / Tanpa Printer:</strong> Aktifkan <strong>Skip Cetak Otomatis</strong> agar auto-print dimatikan dan layar loading di tablet/app langsung menampilkan QR Code tanpa menunggu printer.
+        </div>
+        <div class="ap-skip-actions">
+          <button type="button" class="calib-preset-btn calib-preset-orange" id="btn-skip-autoprint-panel" onclick="toggleSkipAutoPrintMode()">
+            <i class="ri-skip-forward-fill"></i> Aktifkan Skip Cetak Otomatis
+          </button>
+          <button type="button" class="calib-preset-btn" id="btn-skip-all-jobs" onclick="skipAllPrintJobs()">
+            <i class="ri-qr-code-line"></i> Lewati Semua Antrean &amp; Buka QR
+          </button>
+        </div>
       </div>
 
       <details class="ap-advanced-details">
@@ -697,6 +749,7 @@
       auto_print_enabled: true,
       auto_print_mode: 'both',
       auto_print_wait_qr: true,
+      skip_auto_print_mode: false,
       auto_print_qr_timeout_sec: 45,
       print_printer_strip: 'EPSON_STRIP_4R',
       print_printer_news: 'EPSON_NEWS_A4',
@@ -728,11 +781,56 @@
       } catch (_) {}
     }
 
+    function isSkipModeActive() {
+      return !appPrintState.auto_print_enabled && !appPrintState.auto_print_wait_qr;
+    }
+
+    function renderSkipAutoPrintUI() {
+      const active = isSkipModeActive();
+      appPrintState.skip_auto_print_mode = active;
+
+      const topBtn = document.getElementById('btn-skip-autoprint-top');
+      if (topBtn) {
+        topBtn.classList.toggle('is-active', active);
+        topBtn.innerHTML = active
+          ? '<i class="ri-skip-forward-fill"></i> SKIP CETAK OTOMATIS: AKTIF (MODE TES)'
+          : '<i class="ri-skip-forward-line"></i> Skip Cetak Otomatis: MATI';
+      }
+
+      const callout = document.getElementById('ap-skip-callout');
+      const infoEl = document.getElementById('ap-skip-info');
+      const panelBtn = document.getElementById('btn-skip-autoprint-panel');
+
+      if (callout) callout.classList.toggle('is-active', active);
+      if (infoEl) {
+        infoEl.innerHTML = active
+          ? '<strong>MODE SKIP CETAK OTOMATIS AKTIF (TANPA PRINTER):</strong> Auto-Print &amp; Tahan QR sedang dimatikan. Semua sesi baru langsung melewati printer &amp; memunculkan QR Code agar tidak stuck di loading.'
+          : '<strong>Mode Tes / Tanpa Printer:</strong> Aktifkan <strong>Skip Cetak Otomatis</strong> agar auto-print dimatikan dan layar loading di tablet/app langsung menampilkan QR Code tanpa menunggu printer.';
+      }
+      if (panelBtn) {
+        panelBtn.classList.toggle('calib-preset-orange', !active);
+        panelBtn.classList.toggle('calib-preset-green', active);
+        panelBtn.innerHTML = active
+          ? '<i class="ri-printer-fill"></i> Aktifkan Auto-Print Lagi'
+          : '<i class="ri-skip-forward-fill"></i> Aktifkan Skip Cetak Otomatis';
+      }
+    }
+
+    function onAutoPrintSwitchChange() {
+      appPrintState.auto_print_enabled = document.getElementById('ap-enabled').checked;
+      appPrintState.auto_print_wait_qr = document.getElementById('ap-wait-qr').checked;
+      renderSkipAutoPrintUI();
+      scheduleSettingsSync();
+    }
+
     function hydrateSettingsFromServer(cfg) {
       if (!cfg) return;
       appPrintState.auto_print_enabled = Boolean(cfg.auto_print_enabled);
       appPrintState.auto_print_mode = ['strip', 'news', 'both'].includes(cfg.auto_print_mode) ? cfg.auto_print_mode : 'both';
       appPrintState.auto_print_wait_qr = Boolean(cfg.auto_print_wait_qr);
+      appPrintState.skip_auto_print_mode = cfg.skip_auto_print_mode !== undefined
+        ? Boolean(cfg.skip_auto_print_mode)
+        : (!appPrintState.auto_print_enabled && !appPrintState.auto_print_wait_qr);
       appPrintState.auto_print_qr_timeout_sec = clampNum(cfg.auto_print_qr_timeout_sec, 10, 180, 45);
       appPrintState.print_printer_strip = cfg.print_printer_strip || 'EPSON_STRIP_4R';
       appPrintState.print_printer_news = cfg.print_printer_news || 'EPSON_NEWS_A4';
@@ -778,6 +876,7 @@
         if (chk) chk.innerHTML = active ? '<i class="ri-checkbox-circle-fill"></i> AKTIF' : '';
       });
 
+      renderSkipAutoPrintUI();
       renderActiveCalibInputs();
     }
 
@@ -785,6 +884,66 @@
       appPrintState.auto_print_mode = mode;
       renderPrintSettingsUI();
       saveSettingsNow();
+    }
+
+    async function toggleSkipAutoPrintMode(forceEnable) {
+      const nextEnable = typeof forceEnable === 'boolean' ? forceEnable : !isSkipModeActive();
+      const topBtn = document.getElementById('btn-skip-autoprint-top');
+      const panelBtn = document.getElementById('btn-skip-autoprint-panel');
+
+      if (topBtn) topBtn.disabled = true;
+      if (panelBtn) panelBtn.disabled = true;
+      setSyncBadge('saving', '<i class="ri-loader-4-line spin-anim"></i> Mengubah Mode Cetak...');
+
+      try {
+        const res = await fetch('/operator/api/print-settings/skip-auto-mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: nextEnable }),
+        });
+        if (res.status === 401) { window.location.href = '/login?next=/operator'; return; }
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message || 'Gagal mengubah mode skip cetak otomatis.');
+
+        if (json.data) hydrateSettingsFromServer(json.data);
+        setSyncBadge(
+          'ok',
+          nextEnable
+            ? `<i class="ri-skip-forward-fill"></i> Skip Cetak Otomatis AKTIF${json.released_count ? ` (${json.released_count} QR dibuka)` : ''}`
+            : '<i class="ri-printer-fill"></i> Auto-Print Kembali Aktif'
+        );
+        lastQueueSig = null;
+        fetchQueue();
+      } catch (err) {
+        setSyncBadge('err', '<i class="ri-error-warning-line"></i> Gagal Ubah Mode');
+        alert(err.message || 'Gagal mengubah mode skip cetak otomatis.');
+      } finally {
+        if (topBtn) topBtn.disabled = false;
+        if (panelBtn) panelBtn.disabled = false;
+      }
+    }
+
+    async function skipAllPrintJobs() {
+      if (!confirm('Lewati auto-print & paksa buka QR Code untuk SEMUA antrean cetak yang sedang tertahan?')) return;
+      const btn = document.getElementById('btn-skip-all-jobs');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/operator/api/print-job/skip-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        if (res.status === 401) { window.location.href = '/login?next=/operator'; return; }
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message || 'Gagal melewati semua antrean.');
+        setSyncBadge('ok', `<i class="ri-qr-code-line"></i> ${json.released_count || 0} antrean dilewati &amp; QR dibuka`);
+        lastQueueSig = null;
+        fetchQueue();
+      } catch (err) {
+        alert(err.message || 'Koneksi gagal saat melewati semua antrean.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     function switchCalibTab(tab) {
@@ -959,6 +1118,8 @@
         if (!json.success) throw new Error(json.message || 'Gagal menyimpan');
         hydrateSettingsFromServer(json.data);
         setSyncBadge('ok', '<i class="ri-check-double-line"></i> Tersinkron ke Python Bridge');
+        lastQueueSig = null;
+        fetchQueue();
       } catch (err) {
         setSyncBadge('err', '<i class="ri-error-warning-line"></i> Gagal Sinkron');
         console.error(err);
@@ -1021,6 +1182,21 @@
       const subEl = document.getElementById('live-alert-sub');
       const actionsEl = document.getElementById('live-alert-actions');
       if (!banner) return;
+
+      const skipMode = Boolean(meta && (meta.skip_auto_print_mode || (!meta.auto_print_enabled && !meta.auto_print_wait_qr)));
+      if (skipMode) {
+        banner.className = 'live-alert-banner is-visible alert-skip-mode';
+        iconEl.innerHTML = '<i class="ri-skip-forward-fill"></i>';
+        titleEl.textContent = 'MODE SKIP CETAK OTOMATIS AKTIF (TANPA PRINTER)';
+        subEl.textContent = 'Auto-Print & Tahan QR dimatikan. Semua sesi baru otomatis melewati antrean printer dan langsung membuka QR Code di tablet agar tidak stuck saat pengetesan.';
+        actionsEl.innerHTML = `
+          <button type="button" class="op-btn op-btn-sm btn-green" onclick="toggleSkipAutoPrintMode(false)">
+            <i class="ri-printer-fill"></i> Aktifkan Auto-Print Lagi
+          </button>
+        `;
+        lastAlertVoiceKey = '';
+        return;
+      }
 
       const job = meta && meta.active_job ? meta.active_job : null;
       if (!job || !meta.auto_print_enabled || job.auto_print_state === 'none' || job.auto_print_state === 'skipped') {
@@ -1097,7 +1273,7 @@
       if (st === 'error') {
         btns.push(`<button type="button" class="op-btn op-btn-sm btn-yellow" onclick="requeuePrintJob('${escHtml(job.order_id)}')"><i class="ri-refresh-line"></i> Coba Cetak Lagi</button>`);
       }
-      if (st === 'waiting_paper' || st === 'error' || st === 'queued') {
+      if (st === 'waiting_paper' || st === 'error' || st === 'queued' || st === 'claimed') {
         btns.push(`<button type="button" class="op-btn op-btn-sm btn-white" style="width:auto;" onclick="skipPrintJob('${escHtml(job.order_id)}')"><i class="ri-skip-forward-line"></i> Lewati Auto</button>`);
       }
       actionsEl.innerHTML = btns.join('');
@@ -1270,7 +1446,7 @@
         body: JSON.stringify({ order_id: orderId, payment_method: method })
       });
 
-      if (res.ok) {
+      if (res.ok && !isSkipModeActive()) {
         const qtyNum = Math.max(1, parseInt(printQty || 1, 10));
         const paperSpoken = isStrip ? 'kertas empat R strip' : 'kertas newspaper A empat';
         playBeepPattern('paper');
@@ -1300,7 +1476,7 @@
         waiting_paper: { cls: 'st-waiting',  label: `⚠️ MASUKKAN ${item.is_strip ? 'KERTAS 4R STRIP' : 'KERTAS A4 NEWS'}!` },
         printing:      { cls: 'st-printing', label: `🖨️ Sedang Mencetak (${Math.max(1, item.auto_print_current_copy || 1)}/${item.print_qty})` },
         error:         { cls: 'st-error',    label: '❌ Error Printer' },
-        skipped:       { cls: 'st-muted',    label: '⏭️ Auto-Print Dilewati (Manual)' },
+        skipped:       { cls: 'st-muted',    label: '⏭️ Auto-Print Dilewati (Manual / Tes)' },
         none:          { cls: 'st-muted',    label: '🖐️ Mode Manual' },
       };
       const info = map[st] || map.none;
@@ -1370,6 +1546,20 @@
 
         if (data.meta) {
           if (data.meta.bridge) updateBridgePillUI(data.meta.bridge);
+          if (!settingsSyncTimer) {
+            const metaAutoEnabled = Boolean(data.meta.auto_print_enabled);
+            const metaWaitQr = Boolean(data.meta.auto_print_wait_qr);
+            if (
+              appPrintState.auto_print_enabled !== metaAutoEnabled ||
+              appPrintState.auto_print_wait_qr !== metaWaitQr
+            ) {
+              appPrintState.auto_print_enabled = metaAutoEnabled;
+              appPrintState.auto_print_wait_qr = metaWaitQr;
+              document.getElementById('ap-enabled').checked = metaAutoEnabled;
+              document.getElementById('ap-wait-qr').checked = metaWaitQr;
+              renderSkipAutoPrintUI();
+            }
+          }
           updateLiveAlertBanner(data.meta);
         }
 
@@ -1403,6 +1593,7 @@
 
             const showRequeue = ['none', 'error', 'skipped', 'claimed'].includes(st);
             const showBypassQr = !item.qr_released;
+            const showSkipBtn = !item.qr_released || ['queued', 'claimed', 'waiting_paper', 'error'].includes(st);
 
             return `
               <div class="op-card ${isMulti ? 'op-card-multi' : ''} ${needsPaper ? 'op-card-paper-alert' : ''}" id="card-${escHtml(item.order_id)}">
@@ -1432,7 +1623,7 @@
                   ${apStatusHtml}
                   ${stepsHtml}
                   <div class="btn-group-vertical">
-                    ${(showRequeue || showBypassQr) ? `
+                    ${(showRequeue || showBypassQr || showSkipBtn) ? `
                       <div class="btn-row-compact">
                         ${showRequeue ? `
                           <button type="button" class="op-btn op-btn-sm btn-yellow" onclick="requeuePrintJob('${escHtml(item.order_id)}')">
@@ -1442,6 +1633,11 @@
                         ${showBypassQr ? `
                           <button type="button" class="op-btn op-btn-sm btn-dark" onclick="bypassQrRelease('${escHtml(item.order_id)}')">
                             <i class="ri-qr-code-line"></i> Buka QR Sekarang
+                          </button>
+                        ` : ''}
+                        ${showSkipBtn ? `
+                          <button type="button" class="op-btn op-btn-sm btn-orange" onclick="skipPrintJob('${escHtml(item.order_id)}')">
+                            <i class="ri-skip-forward-line"></i> Lewati Auto
                           </button>
                         ` : ''}
                       </div>

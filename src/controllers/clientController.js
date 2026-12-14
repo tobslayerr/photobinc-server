@@ -4,6 +4,8 @@ const Transaction = require('../models/Transaction');
 const MediaAsset = require('../models/MediaAsset');
 const { getDownloadThemeForTransaction } = require('../services/eventService');
 
+const BACKGROUND_UPLOAD_MAX_WAIT_MS = 5 * 60 * 1000;
+
 async function getAllowedImageKitMeta() {
   const endpoints = await imagekit.getAllowedUrlEndpoints();
   const hostnames = new Set(['ik.imagekit.io']);
@@ -237,8 +239,22 @@ async function resolveSessionMedia(req) {
   let trx = null;
   if (oid) {
     trx = await Transaction.findOne({ order_id: oid }).sort({ createdAt: -1 }).lean();
-    if (trx && trx.all_files) {
-      filenames = trx.all_files.split(',').map((s) => s.trim()).filter(Boolean);
+    if (trx) {
+      const mergedNames = [];
+      if (trx.all_files) {
+        trx.all_files.split(',').map((s) => s.trim()).filter(Boolean).forEach((fn) => mergedNames.push(fn));
+      }
+      if (Array.isArray(trx.media_assets)) {
+        trx.media_assets.forEach((a) => {
+          if (a && a.filename && String(a.type || '').toLowerCase() !== 'print') {
+            const fn = String(a.filename).trim();
+            if (fn) mergedNames.push(fn);
+          }
+        });
+      }
+      if (mergedNames.length > 0) {
+        filenames = [...new Set(mergedNames)];
+      }
     }
   } else if (filenames.length > 0) {
     const sample = filenames[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -276,7 +292,7 @@ async function resolveSessionMedia(req) {
     });
   }
 
-  const cleanFilenames = filenames.map((fn) => path.basename(fn)).filter(Boolean);
+  const cleanFilenames = [...new Set(filenames.map((fn) => path.basename(fn)).filter(Boolean))];
   const missingNames = cleanFilenames.filter((fn) => !urlMap.has(fn) || !typeMap.has(fn));
   if (missingNames.length > 0) {
     const assetDocs = await MediaAsset.find({ filename: { $in: missingNames } }).lean();
@@ -291,6 +307,7 @@ async function resolveSessionMedia(req) {
   const { hostnames: allowedHostnames } = await getAllowedImageKitMeta();
   const fallbackEndpoint = (process.env.IMAGEKIT_URL_ENDPOINT || '').replace(/\/+$/, '');
   const urlsFrame = [];
+  const urlsPrintFallback = [];
   const urlsLive = [];
   const urlsGif = [];
   const urlsRaw = [];
@@ -311,6 +328,7 @@ async function resolveSessionMedia(req) {
     }
 
     const dbType = typeMap.get(clean) || '';
+    const isPrintOnly = dbType === 'print' || /^(final_)?print[-_]/i.test(clean);
     const isRaw = dbType === 'raw' || /^(final_)?raw[-_]/i.test(clean);
     const isLive =
       dbType === 'video' ||
@@ -326,11 +344,35 @@ async function resolveSessionMedia(req) {
     if (isLive) urlsLive.push({ file: clean, url: origUrl, ext: ext || 'mp4' });
     else if (isSlide) urlsGif.push({ file: clean, url: origUrl, ext: ext || 'gif' });
     else if (isRaw) urlsRaw.push({ file: clean, url: origUrl, ext: ext || 'jpg' });
+    else if (isPrintOnly) urlsPrintFallback.push({ file: clean, url: origUrl, ext: ext || 'jpg' });
     else urlsFrame.push({ file: clean, url: origUrl, ext: ext || 'jpg' });
   }
 
-  const isUploadComplete = urlsRaw.length > 0 && urlsFrame.length > 0;
+  // Fallback jika transaksi lama hanya menyimpan file print tanpa file frame digital terpisah
+  if (urlsFrame.length === 0 && urlsPrintFallback.length > 0) {
+    urlsFrame.push(...urlsPrintFallback);
+  }
+
+  const totalFound = urlsFrame.length + urlsLive.length + urlsGif.length + urlsRaw.length;
   const isAddon = Boolean(trx && (trx.is_addon || (trx.parent_order_id && trx.parent_order_id !== trx.order_id)));
+  const uploadStatus = String(trx?.media_upload_status || 'completed').toLowerCase();
+  const expectedMediaCount = Math.max(0, Math.floor(Number(trx?.expected_media_count || 0)));
+
+  const updatedMs = trx?.updatedAt
+    ? new Date(trx.updatedAt).getTime()
+    : (trx?.createdAt ? new Date(trx.createdAt).getTime() : 0);
+  const isWithinSyncWindow = updatedMs > 0 && Date.now() - updatedMs < BACKGROUND_UPLOAD_MAX_WAIT_MS;
+
+  let isUploadComplete;
+  if (uploadStatus === 'pending' || uploadStatus === 'uploading') {
+    isUploadComplete = !isWithinSyncWindow;
+  } else if (expectedMediaCount > 0 && totalFound < expectedMediaCount) {
+    isUploadComplete = !isWithinSyncWindow;
+  } else if (isAddon) {
+    isUploadComplete = urlsFrame.length > 0;
+  } else {
+    isUploadComplete = (urlsRaw.length > 0 && urlsFrame.length > 0) || !isWithinSyncWindow;
+  }
 
   return {
     oid,
@@ -342,6 +384,8 @@ async function resolveSessionMedia(req) {
     urlsLive,
     urlsGif,
     urlsRaw,
+    uploadStatus,
+    expectedMediaCount,
     isUploadComplete,
     isNewspaperHint,
     allowedHostnames,
@@ -492,6 +536,8 @@ exports.renderDownloadPage = async (req, res) => {
       oid: session.oid,
       isAddon: session.isAddon,
       totalPosts,
+      uploadStatus: session.uploadStatus,
+      expectedMediaCount: session.expectedMediaCount,
       isUploadComplete: session.isUploadComplete,
       liveArUrl,
       mediaItems,

@@ -25,14 +25,16 @@ router.post('/api/reject-payment', ctrl.rejectPayment);
 router.get('/api/print-queue', ctrl.getPrintQueue);
 router.post('/api/mark-printed', ctrl.markPrinted);
 
-// Pengaturan 3 Mode Printer, Margin/Gap Borderless & Token Bridge
+// Pengaturan 3 Mode Printer, Skip Auto-Print, Margin/Gap Borderless & Token Bridge
 router.get('/api/print-settings', ctrl.getPrintSettings);
 router.post('/api/print-settings', ctrl.updatePrintSettings);
+router.post('/api/print-settings/skip-auto-mode', ctrl.toggleSkipAutoPrintMode);
 router.post('/api/print-settings/regenerate-token', ctrl.regenerateBridgeToken);
 
 // Kontrol Antrean Auto-Print & Rilis QR Darurat
 router.post('/api/print-job/requeue', ctrl.requeuePrintJob);
 router.post('/api/print-job/bypass-qr', ctrl.bypassQrRelease);
 router.post('/api/print-job/skip', ctrl.skipPrintJob);
+router.post('/api/print-job/skip-all', ctrl.skipAllPrintJobs);
 
 module.exports = router;
