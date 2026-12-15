@@ -131,12 +131,20 @@ function extractVoucherCodes(body = {}) {
     }
   };
 
-  if (body.codes !== undefined) pushItem(body.codes);
-  if (body.voucher_codes !== undefined) pushItem(body.voucher_codes);
-  if (out.length === 0) {
-    if (body.code !== undefined) pushItem(body.code);
-    if (body.voucher_code !== undefined) pushItem(body.voucher_code);
+  if (Array.isArray(body.voucher_codes) && body.voucher_codes.length > 0) {
+    pushItem(body.voucher_codes);
+  } else if (Array.isArray(body.codes) && body.codes.length > 0) {
+    pushItem(body.codes);
+  } else if (typeof body.voucher_codes === 'string' && body.voucher_codes.trim()) {
+    pushItem(body.voucher_codes);
+  } else if (typeof body.codes === 'string' && body.codes.trim()) {
+    pushItem(body.codes);
+  } else if (typeof body.voucher_code === 'string' && body.voucher_code.trim()) {
+    pushItem(body.voucher_code);
+  } else if (typeof body.code === 'string' && body.code.trim()) {
+    pushItem(body.code);
   }
+
   return out;
 }
 
