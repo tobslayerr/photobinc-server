@@ -870,7 +870,7 @@ exports.validateVoucher = async (req, res) => {
 // 4. POST /wp-json/photobooth/v1/transaction/create
 //    Mendukung 3 Mode Pembayaran:
 //    - manual_qris_cash: QRIS image + Cash -> ACC Operator
-//    - midtrans_qris: Midtrans Core API QRIS (5 menit, tanpa ACC Operator)
+//    - midtrans_qris: Midtrans Core API QRIS (auto-fallback Snap QRIS, 5 menit, tanpa ACC Operator)
 //    - midtrans_qris_cash: Hybrid (pilihan `payment_channel`: 'cash' -> ACC Operator, 'midtrans_qris' -> auto Midtrans)
 exports.createTransaction = async (req, res) => {
   let claimedDocs = [];
@@ -1102,6 +1102,9 @@ exports.createTransaction = async (req, res) => {
     let midtransTxId = '';
     let midtransQrString = '';
     let midtransQrUrl = '';
+    let midtransFlow = 'core_api';
+    let snapToken = '';
+    let snapRedirectUrl = '';
     let midtransRawStatus = '';
     let paymentExpiresAt = null;
     let expirySeconds = expiryMinutes * 60;
@@ -1131,7 +1134,7 @@ exports.createTransaction = async (req, res) => {
       }
     }
 
-    // Jika channel adalah Midtrans QRIS -> Charge langsung via Midtrans Core API (5 menit)
+    // Jika channel adalah Midtrans QRIS -> Charge via Core API dengan auto-fallback Snap API (5 menit)
     if (!isFree && resolvedPaymentChannel === 'midtrans_qris') {
       const creds = setting.getMidtransCredentials(effective.midtransEnvironment);
       if (!creds.hasServerKey) {
@@ -1151,6 +1154,7 @@ exports.createTransaction = async (req, res) => {
 
       let chargeRes;
       try {
+        const webhookUrl = `${getBaseUrl(req)}/wp-json/photobooth/v1/midtrans/webhook`;
         chargeRes = await createQrisCharge({
           serverKey: creds.serverKey,
           environment: creds.environment,
@@ -1159,6 +1163,7 @@ exports.createTransaction = async (req, res) => {
           packageType,
           itemName,
           expiryMinutes,
+          notificationUrl: webhookUrl,
         });
       } catch (midtransErr) {
         if (claimedDocs.length > 0) {
@@ -1172,10 +1177,13 @@ exports.createTransaction = async (req, res) => {
       }
 
       midtransEnv = creds.environment;
-      midtransTxId = chargeRes.transaction_id;
-      midtransQrString = chargeRes.qr_string;
-      midtransQrUrl = chargeRes.qr_url;
-      midtransRawStatus = chargeRes.transaction_status;
+      midtransFlow = chargeRes.midtrans_flow || 'core_api';
+      midtransTxId = chargeRes.transaction_id || '';
+      midtransQrString = chargeRes.qr_string || '';
+      midtransQrUrl = chargeRes.qr_url || '';
+      snapToken = chargeRes.snap_token || '';
+      snapRedirectUrl = chargeRes.snap_redirect_url || '';
+      midtransRawStatus = chargeRes.transaction_status || 'pending';
       paymentExpiresAt = chargeRes.expires_at;
       expirySeconds = chargeRes.expiry_seconds;
     }
@@ -1231,8 +1239,11 @@ exports.createTransaction = async (req, res) => {
         payment_channel: resolvedPaymentChannel,
         requires_operator_approval: requiresOperatorApproval,
         midtrans_environment: midtransEnv,
+        midtrans_flow: midtransFlow,
         qr_string: midtransQrString,
         qr_url: midtransQrUrl,
+        snap_token: snapToken,
+        snap_redirect_url: snapRedirectUrl,
         qris_url: isFree
           ? ''
           : isMidtransQris

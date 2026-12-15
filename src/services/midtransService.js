@@ -11,8 +11,28 @@ function getCoreApiBase(environment) {
     : 'https://api.sandbox.midtrans.com';
 }
 
+function getSnapApiBase(environment) {
+  return environment === 'production'
+    ? 'https://app.midtrans.com'
+    : 'https://app.sandbox.midtrans.com';
+}
+
 function buildAuthHeader(serverKey) {
   return 'Basic ' + Buffer.from(`${String(serverKey || '').trim()}:`).toString('base64');
+}
+
+function buildMidtransHeaders(serverKey, notificationUrl = '') {
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    Authorization: buildAuthHeader(serverKey),
+  };
+  // Override webhook khusus transaksi Photobinc agar tidak bentrok dengan webhook erafmunj.com
+  const cleanNotify = String(notificationUrl || '').trim();
+  if (cleanNotify && /^https?:\/\//i.test(cleanNotify)) {
+    headers['X-Override-Notification'] = cleanNotify;
+  }
+  return headers;
 }
 
 function mapMidtransStatus(rawStatus) {
@@ -34,19 +54,130 @@ function parseMidtransExpiryDate(expiryTimeStr, fallbackMinutes = 5) {
 
 function isChannelNotActivatedError(resStatus, json = {}) {
   const code = String(json.status_code || resStatus || '');
-  const msg = String(json.status_message || '').toLowerCase();
+  const msg = String(
+    json.status_message ||
+      (Array.isArray(json.error_messages) ? json.error_messages.join(' ') : '') ||
+      ''
+  ).toLowerCase();
   return (
     code === '402' ||
     msg.includes('not activated') ||
     msg.includes('payment channel') ||
-    msg.includes('acquirer')
+    msg.includes('acquirer') ||
+    msg.includes('enabled_payments') ||
+    msg.includes('not available')
   );
 }
 
 /**
- * Buat transaksi QRIS langsung via Midtrans Core API (/v2/charge).
- * Otomatis mencoba fallback acquirer: QRIS GoPay -> QRIS ShopeePay -> GoPay QR
- * jika salah satu channel belum diaktifkan di akun Midtrans.
+ * Fallback Snap API (metode yang sama seperti web tiket WooCommerce).
+ * Menggunakan `other_qris` (AirPay Shopee / QRIS universal) dengan batas waktu 5 menit.
+ */
+async function createSnapQrisFallback({
+  serverKey,
+  environment = 'sandbox',
+  orderId,
+  amount,
+  packageType = 'strip',
+  itemName = 'Photobinc Session',
+  expiryMinutes = 5,
+  notificationUrl = '',
+}) {
+  const safeAmount = Math.max(1, Math.round(Number(amount) || 0));
+  const safeExpiry = Math.min(30, Math.max(1, Math.floor(Number(expiryMinutes) || 5)));
+  const startTimeWib = dayjs().tz('Asia/Jakarta').format('YYYY-MM-DD HH:mm:ss +0700');
+  const url = `${getSnapApiBase(environment)}/snap/v1/transactions`;
+
+  const basePayload = {
+    transaction_details: {
+      order_id: String(orderId),
+      gross_amount: safeAmount,
+    },
+    item_details: [
+      {
+        id: String(packageType || 'photobooth').slice(0, 50),
+        price: safeAmount,
+        quantity: 1,
+        name: String(itemName || 'Photobinc Session').slice(0, 50),
+      },
+    ],
+    customer_details: {
+      first_name: 'Photobinc',
+      last_name: 'Guest',
+    },
+    expiry: {
+      start_time: startTimeWib,
+      unit: 'minute',
+      duration: safeExpiry,
+    },
+    page_expiry: {
+      duration: safeExpiry,
+      unit: 'minute',
+    },
+  };
+
+  // Urutan percobaan Snap: other_qris (AirPay Shopee) -> other_qris + gopay -> default dashboard (seperti WC)
+  const snapAttempts = [
+    { label: 'snap_other_qris', enabled_payments: ['other_qris'] },
+    { label: 'snap_other_qris_gopay', enabled_payments: ['other_qris', 'gopay'] },
+    { label: 'snap_dashboard_default', enabled_payments: null },
+  ];
+
+  let lastErr = '';
+
+  for (const attempt of snapAttempts) {
+    const payload = attempt.enabled_payments
+      ? { ...basePayload, enabled_payments: attempt.enabled_payments }
+      : { ...basePayload };
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: buildMidtransHeaders(serverKey, notificationUrl),
+      body: JSON.stringify(payload),
+    });
+
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.token) {
+      const redirectUrl =
+        String(json.redirect_url || '').trim() ||
+        `${getSnapApiBase(environment)}/snap/v4/redirection/${json.token}`;
+
+      return {
+        midtrans_flow: 'snap_qris',
+        transaction_id: '',
+        order_id: String(orderId),
+        status_code: '201',
+        transaction_status: 'pending',
+        qr_string: '',
+        qr_url: '',
+        snap_token: String(json.token),
+        snap_redirect_url: redirectUrl,
+        channel_used: attempt.label,
+        expiry_time: '',
+        expires_at: new Date(Date.now() + safeExpiry * 60 * 1000),
+        expiry_seconds: safeExpiry * 60,
+      };
+    }
+
+    lastErr = Array.isArray(json.error_messages)
+      ? json.error_messages.join(', ')
+      : json.status_message || `Snap API gagal (HTTP ${res.status})`;
+
+    if (isChannelNotActivatedError(res.status, json)) {
+      console.warn(`[MidtransService] ${attempt.label} ditolak (${lastErr}), mencoba fallback...`);
+      continue;
+    }
+
+    throw new Error(lastErr);
+  }
+
+  throw new Error(lastErr || 'Gagal membuat transaksi Midtrans Snap QRIS.');
+}
+
+/**
+ * Buat transaksi QRIS:
+ * 1) Coba Core API (/v2/charge) dengan acquirer AirPay Shopee & GoPay
+ * 2) Jika Core API belum aktif (402), otomatis fallback ke Snap API (`other_qris` / default WC)
  */
 async function createQrisCharge({
   serverKey,
@@ -56,6 +187,7 @@ async function createQrisCharge({
   packageType = 'strip',
   itemName = 'Photobinc Session',
   expiryMinutes = 5,
+  notificationUrl = '',
 }) {
   const cleanKey = String(serverKey || '').trim();
   if (!cleanKey) {
@@ -93,35 +225,24 @@ async function createQrisCharge({
     },
   };
 
-  // Urutan percobaan channel QRIS yang kompatibel dengan Core API Midtrans
-  const channelAttempts = [
+  // Urutan Core API: AirPay Shopee dulu (sesuai akun web tiket), lalu GoPay
+  const coreAttempts = [
     {
-      label: 'qris_gopay',
-      extra: { payment_type: 'qris', qris: { acquirer: 'gopay' } },
-    },
-    {
-      label: 'qris_airpay_shopee',
+      label: 'core_qris_airpay_shopee',
       extra: { payment_type: 'qris', qris: { acquirer: 'airpay shopee' } },
     },
     {
-      label: 'gopay_qr',
-      extra: { payment_type: 'gopay' },
+      label: 'core_qris_gopay',
+      extra: { payment_type: 'qris', qris: { acquirer: 'gopay' } },
     },
   ];
 
-  let lastErrMsg = '';
-  let allChannelInactive = true;
-
-  for (const attempt of channelAttempts) {
+  for (const attempt of coreAttempts) {
     const payload = { ...basePayload, ...attempt.extra };
 
     const res = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: buildAuthHeader(cleanKey),
-      },
+      headers: buildMidtransHeaders(cleanKey, notificationUrl),
       body: JSON.stringify(payload),
     });
 
@@ -141,12 +262,15 @@ async function createQrisCharge({
       if (qrString || qrUrl) {
         const expiresAt = parseMidtransExpiryDate(json.expiry_time, safeExpiry);
         return {
+          midtrans_flow: 'core_api',
           transaction_id: String(json.transaction_id || ''),
           order_id: String(json.order_id || orderId),
           status_code: statusCode || '201',
           transaction_status: String(json.transaction_status || 'pending'),
           qr_string: qrString,
           qr_url: qrUrl,
+          snap_token: '',
+          snap_redirect_url: '',
           channel_used: attempt.label,
           expiry_time: String(json.expiry_time || ''),
           expires_at: expiresAt,
@@ -155,31 +279,32 @@ async function createQrisCharge({
       }
     }
 
-    lastErrMsg =
+    const errMsg =
       json.status_message ||
       (Array.isArray(json.validation_messages) ? json.validation_messages.join(', ') : '') ||
-      `Midtrans QRIS gagal (HTTP ${res.status})`;
+      `Midtrans Core API gagal (HTTP ${res.status})`;
 
     if (isChannelNotActivatedError(res.status, json)) {
-      console.warn(
-        `[MidtransService] Channel ${attempt.label} tidak aktif di ${environment}, mencoba fallback berikutnya...`
-      );
+      console.warn(`[MidtransService] ${attempt.label} tidak aktif, mencoba berikutnya...`);
       continue;
     }
 
-    // Jika error bukan karena channel nonaktif (misal auth salah / payload ditolak), hentikan segera
-    allChannelInactive = false;
-    throw new Error(lastErrMsg);
+    // Jika error auth (401) atau gross_amount salah, langsung lempar tanpa buang waktu ke Snap
+    throw new Error(errMsg);
   }
 
-  if (allChannelInactive) {
-    const envLabel = environment === 'production' ? 'Production' : 'Sandbox';
-    throw new Error(
-      `Channel QRIS / GoPay Core API belum aktif di Midtrans ${envLabel}. Aktifkan QRIS/GoPay di Midtrans Dashboard (${envLabel}) atau hubungi support Midtrans.`
-    );
-  }
-
-  throw new Error(lastErrMsg || 'Gagal membuat tagihan QRIS Midtrans.');
+  // Semua Core API QRIS belum aktif -> otomatis fallback ke Snap API (sama seperti web tiket)
+  console.warn(`[MidtransService] Core API QRIS tidak aktif di ${environment}, fallback ke Snap API...`);
+  return createSnapQrisFallback({
+    serverKey: cleanKey,
+    environment,
+    orderId,
+    amount: safeAmount,
+    packageType,
+    itemName,
+    expiryMinutes: safeExpiry,
+    notificationUrl,
+  });
 }
 
 async function checkMidtransStatusDetail({ serverKey, environment = 'sandbox', orderId }) {
