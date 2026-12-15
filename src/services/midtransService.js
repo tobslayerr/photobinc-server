@@ -32,10 +32,21 @@ function parseMidtransExpiryDate(expiryTimeStr, fallbackMinutes = 5) {
   return new Date(Date.now() + Math.max(1, Number(fallbackMinutes) || 5) * 60 * 1000);
 }
 
+function isChannelNotActivatedError(resStatus, json = {}) {
+  const code = String(json.status_code || resStatus || '');
+  const msg = String(json.status_message || '').toLowerCase();
+  return (
+    code === '402' ||
+    msg.includes('not activated') ||
+    msg.includes('payment channel') ||
+    msg.includes('acquirer')
+  );
+}
+
 /**
  * Buat transaksi QRIS langsung via Midtrans Core API (/v2/charge).
- * Mengembalikan `qr_string` & `qr_url` agar aplikasi bisa merender box QRIS custom
- * tanpa halaman/UI bawaan Midtrans Snap. Batas waktu bayar otomatis 5 menit.
+ * Otomatis mencoba fallback acquirer: QRIS GoPay -> QRIS ShopeePay -> GoPay QR
+ * jika salah satu channel belum diaktifkan di akun Midtrans.
  */
 async function createQrisCharge({
   serverKey,
@@ -58,8 +69,7 @@ async function createQrisCharge({
   const orderTimeWib = dayjs().tz('Asia/Jakarta').format('YYYY-MM-DD HH:mm:ss +0700');
   const url = `${getCoreApiBase(environment)}/v2/charge`;
 
-  const payload = {
-    payment_type: 'qris',
+  const basePayload = {
     transaction_details: {
       order_id: String(orderId),
       gross_amount: safeAmount,
@@ -76,9 +86,6 @@ async function createQrisCharge({
       first_name: 'Photobinc',
       last_name: 'Guest',
     },
-    qris: {
-      acquirer: 'gopay',
-    },
     custom_expiry: {
       order_time: orderTimeWib,
       expiry_duration: safeExpiry,
@@ -86,58 +93,95 @@ async function createQrisCharge({
     },
   };
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Authorization: buildAuthHeader(cleanKey),
+  // Urutan percobaan channel QRIS yang kompatibel dengan Core API Midtrans
+  const channelAttempts = [
+    {
+      label: 'qris_gopay',
+      extra: { payment_type: 'qris', qris: { acquirer: 'gopay' } },
     },
-    body: JSON.stringify(payload),
-  });
+    {
+      label: 'qris_airpay_shopee',
+      extra: { payment_type: 'qris', qris: { acquirer: 'airpay shopee' } },
+    },
+    {
+      label: 'gopay_qr',
+      extra: { payment_type: 'gopay' },
+    },
+  ];
 
-  const json = await res.json().catch(() => ({}));
-  const statusCode = String(json.status_code || '');
+  let lastErrMsg = '';
+  let allChannelInactive = true;
 
-  if (!res.ok || (statusCode && !['200', '201'].includes(statusCode))) {
-    const errMsg =
+  for (const attempt of channelAttempts) {
+    const payload = { ...basePayload, ...attempt.extra };
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: buildAuthHeader(cleanKey),
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const json = await res.json().catch(() => ({}));
+    const statusCode = String(json.status_code || '');
+
+    if (res.ok && (!statusCode || ['200', '201'].includes(statusCode))) {
+      const actions = Array.isArray(json.actions) ? json.actions : [];
+      const qrAction =
+        actions.find((a) => a && a.name === 'generate-qr-code-v2' && a.url) ||
+        actions.find((a) => a && a.name === 'generate-qr-code' && a.url) ||
+        null;
+
+      const qrString = String(json.qr_string || '').trim();
+      const qrUrl = qrAction ? String(qrAction.url).trim() : '';
+
+      if (qrString || qrUrl) {
+        const expiresAt = parseMidtransExpiryDate(json.expiry_time, safeExpiry);
+        return {
+          transaction_id: String(json.transaction_id || ''),
+          order_id: String(json.order_id || orderId),
+          status_code: statusCode || '201',
+          transaction_status: String(json.transaction_status || 'pending'),
+          qr_string: qrString,
+          qr_url: qrUrl,
+          channel_used: attempt.label,
+          expiry_time: String(json.expiry_time || ''),
+          expires_at: expiresAt,
+          expiry_seconds: safeExpiry * 60,
+        };
+      }
+    }
+
+    lastErrMsg =
       json.status_message ||
       (Array.isArray(json.validation_messages) ? json.validation_messages.join(', ') : '') ||
       `Midtrans QRIS gagal (HTTP ${res.status})`;
-    throw new Error(errMsg);
+
+    if (isChannelNotActivatedError(res.status, json)) {
+      console.warn(
+        `[MidtransService] Channel ${attempt.label} tidak aktif di ${environment}, mencoba fallback berikutnya...`
+      );
+      continue;
+    }
+
+    // Jika error bukan karena channel nonaktif (misal auth salah / payload ditolak), hentikan segera
+    allChannelInactive = false;
+    throw new Error(lastErrMsg);
   }
 
-  const actions = Array.isArray(json.actions) ? json.actions : [];
-  const qrAction =
-    actions.find((a) => a && a.name === 'generate-qr-code-v2' && a.url) ||
-    actions.find((a) => a && a.name === 'generate-qr-code' && a.url) ||
-    null;
-
-  const qrString = String(json.qr_string || '').trim();
-  const qrUrl = qrAction ? String(qrAction.url).trim() : '';
-
-  if (!qrString && !qrUrl) {
-    throw new Error('Midtrans tidak mengembalikan data QRIS. Pastikan fitur QRIS aktif di akun Midtrans.');
+  if (allChannelInactive) {
+    const envLabel = environment === 'production' ? 'Production' : 'Sandbox';
+    throw new Error(
+      `Channel QRIS / GoPay Core API belum aktif di Midtrans ${envLabel}. Aktifkan QRIS/GoPay di Midtrans Dashboard (${envLabel}) atau hubungi support Midtrans.`
+    );
   }
 
-  const expiresAt = parseMidtransExpiryDate(json.expiry_time, safeExpiry);
-
-  return {
-    transaction_id: String(json.transaction_id || ''),
-    order_id: String(json.order_id || orderId),
-    status_code: statusCode || '201',
-    transaction_status: String(json.transaction_status || 'pending'),
-    qr_string: qrString,
-    qr_url: qrUrl,
-    expiry_time: String(json.expiry_time || ''),
-    expires_at: expiresAt,
-    expiry_seconds: safeExpiry * 60,
-  };
+  throw new Error(lastErrMsg || 'Gagal membuat tagihan QRIS Midtrans.');
 }
 
-/**
- * Cek status transaksi Midtrans secara detail (Core API /v2/{order_id}/status).
- */
 async function checkMidtransStatusDetail({ serverKey, environment = 'sandbox', orderId }) {
   const cleanKey = String(serverKey || '').trim();
   if (!cleanKey || !orderId) {
@@ -166,18 +210,11 @@ async function checkMidtransStatusDetail({ serverKey, environment = 'sandbox', o
   };
 }
 
-/**
- * Wrapper kompatibel yang mengembalikan string 'lunas' | 'cancelled' | 'pending'.
- */
 async function checkMidtransStatus(params) {
   const detail = await checkMidtransStatusDetail(params);
   return detail.status;
 }
 
-/**
- * Batalkan transaksi QRIS di server Midtrans (/v2/{order_id}/cancel) saat tamu membatalkan sesi
- * atau waktu 5 menit habis. Melindungi transaksi yang sudah terlanjur settlement.
- */
 async function cancelMidtransTransaction({ serverKey, environment = 'sandbox', orderId }) {
   const cleanKey = String(serverKey || '').trim();
   if (!cleanKey || !orderId) {
@@ -198,7 +235,6 @@ async function cancelMidtransTransaction({ serverKey, environment = 'sandbox', o
       return { ok: true, alreadySettled: false, rawStatus: 'cancel', statusCode };
     }
 
-    // 412 = tidak bisa diubah statusnya (bisa jadi sudah lunas atau sudah expire/cancel)
     if (statusCode === '412') {
       const live = await checkMidtransStatusDetail({ serverKey: cleanKey, environment, orderId });
       if (live.status === 'lunas') {
@@ -207,7 +243,6 @@ async function cancelMidtransTransaction({ serverKey, environment = 'sandbox', o
       return { ok: true, alreadySettled: false, rawStatus: live.rawStatus || 'cancelled', statusCode };
     }
 
-    // 404 = transaksi belum/tidak ada di Midtrans -> aman ditandai cancelled lokal
     if (statusCode === '404') {
       return { ok: true, alreadySettled: false, rawStatus: 'not_found', statusCode };
     }
@@ -224,9 +259,6 @@ async function cancelMidtransTransaction({ serverKey, environment = 'sandbox', o
   }
 }
 
-/**
- * Verifikasi signature_key Webhook Midtrans secara aman (SHA-512 + timingSafeEqual).
- */
 function verifyMidtransWebhookSignature({ orderId, statusCode, grossAmount, signatureKey, serverKey }) {
   const cleanKey = String(serverKey || '').trim();
   const received = String(signatureKey || '').trim().toLowerCase();
@@ -248,9 +280,6 @@ function verifyMidtransWebhookSignature({ orderId, statusCode, grossAmount, sign
   }
 }
 
-/**
- * Tes validitas Server Key Midtrans untuk tombol "Tes Koneksi" di Admin Panel.
- */
 async function testMidtransCredentials({ serverKey, environment = 'sandbox' }) {
   const cleanKey = String(serverKey || '').trim();
   if (!cleanKey) {
@@ -270,7 +299,6 @@ async function testMidtransCredentials({ serverKey, environment = 'sandbox' }) {
     );
   }
 
-  // Status 404 (Transaction doesn't exist) berarti autentikasi Basic Auth diterima Midtrans
   if (statusCode === '404' || statusCode === '200') {
     return {
       ok: true,
