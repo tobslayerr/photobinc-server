@@ -19,6 +19,7 @@ const {
   deleteFileIds,
   testImageKitAccount,
 } = require('../services/mediaService');
+const { testMidtransCredentials } = require('../services/midtransService');
 const { importFromWordPressJson, exportToWordPressJson } = require('../services/frameMapper');
 const { resolveEventEvoucherTheme, getDefaultEvoucherTheme } = require('../services/eventService');
 
@@ -26,6 +27,11 @@ const BULAN_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep',
 const MAX_STRIP_SLOTS = (Frame.LIMITS && Frame.LIMITS.strip) || 18;
 const MAX_NEWS_SLOTS = (Frame.LIMITS && Frame.LIMITS.news) || 4;
 const MAX_BULK_VOUCHER_QTY = 1000;
+const VALID_PAYMENT_MODES = Setting.VALID_PAYMENT_MODES || [
+  'manual_qris_cash',
+  'midtrans_qris',
+  'midtrans_qris_cash',
+];
 
 function toInt(val, fallback = 0) {
   const n = parseInt(val, 10);
@@ -61,6 +67,12 @@ function maskSecret(str = '') {
   if (!clean) return '(belum diisi)';
   if (clean.length <= 10) return '••••••••';
   return `${clean.slice(0, 8)}••••••${clean.slice(-4)}`;
+}
+
+function getBaseUrl(req) {
+  if (process.env.BASE_URL) return process.env.BASE_URL.replace(/\/+$/, '');
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+  return `${proto}://${req.get('host')}`;
 }
 
 function normalizeBasePackage(pkgName = '') {
@@ -290,7 +302,6 @@ exports.deleteInvoice = async (req, res) => {
 
     const orderIds = rows.map((r) => r.order_id);
 
-    // Cari seluruh transaksi LAIN yang tidak ikut dihapus agar file bersama (seperti saat menghapus Add-on saja) tidak terhapus
     const otherTransactions = await Transaction.find({
       order_id: { $nin: orderIds },
     })
@@ -446,6 +457,7 @@ exports.deleteInvoice = async (req, res) => {
 
 // =========================================================================
 // 2. SETTING FRAME, HARGA, DESIMAL & DRAG-DROP URUTAN (/admin/frames)
+//    Mendukung 18 Strip (6 kotak) & 4 Newspaper (2–3 kotak dinamis)
 // =========================================================================
 exports.getFramesPage = async (req, res) => {
   try {
@@ -553,9 +565,25 @@ exports.saveFramesAndSettings = async (req, res) => {
     const b = req.body;
     const setting = await Setting.getGlobal();
 
-    setting.environment = b.environment === 'production' ? 'production' : 'sandbox';
-    setting.midtrans_server_key = String(b.server_key || '').trim();
-    setting.midtrans_client_key = String(b.client_key || '').trim();
+    if (b.environment === 'production' || b.environment === 'sandbox') {
+      setting.environment = b.environment;
+    }
+
+    // Jika masih ada input key legacy di halaman frames, enkripsi aman tanpa pernah menghapus key yang sudah tersimpan
+    const legacyServerKey = String(b.server_key || '').trim();
+    const legacyClientKey = String(b.client_key || '').trim();
+    if (legacyServerKey || legacyClientKey) {
+      const targetEnv = legacyServerKey.startsWith('SB-')
+        ? 'sandbox'
+        : legacyServerKey.startsWith('Mid-server-')
+          ? 'production'
+          : setting.environment;
+      setting.setMidtransCredentials(targetEnv, {
+        serverKey: legacyServerKey,
+        clientKey: legacyClientKey,
+      });
+    }
+
     setting.price_strip = toInt(b.price_strip, 15000);
     setting.price_news = toInt(b.price_news, 20000);
     setting.price_strip_promo = toInt(b.price_strip_promo, 12000);
@@ -685,7 +713,7 @@ exports.importFramesJson = async (req, res) => {
 };
 
 // =========================================================================
-// 3. SETTING MODE PEMBAYARAN (/admin/payment)
+// 3. SETTING 3 MODE PEMBAYARAN + MIDTRANS TERENKRIPSI (/admin/payment)
 // =========================================================================
 exports.getPaymentPage = async (req, res) => {
   try {
@@ -713,11 +741,17 @@ exports.getPaymentPage = async (req, res) => {
     });
 
     const activePool = await imagekit.getSessionAccountPool(setting);
+    const effectivePaymentMode = setting.getEffectivePaymentMode();
+    const midtransSummary = setting.getMaskedMidtransSummary();
+    const webhookUrl = `${getBaseUrl(req)}/wp-json/photobooth/v1/midtrans/webhook`;
 
     return res.render('admin/payment', {
       pageTitle: 'Setting Pembayaran & Storage',
       activeMenu: 'payment',
       setting,
+      effectivePaymentMode,
+      midtransSummary,
+      webhookUrl,
       primaryInfo: {
         id: primary.id,
         label: primary.label,
@@ -742,25 +776,136 @@ exports.getPaymentPage = async (req, res) => {
 
 exports.savePaymentSettings = async (req, res) => {
   try {
+    const b = req.body || {};
     const setting = await Setting.getGlobal();
-    setting.free_mode = req.body.ef_pb_free_mode === 'yes' ? 'yes' : 'no';
-    setting.use_midtrans = req.body.ef_pb_use_midtrans === 'yes' ? 'yes' : 'no';
-    setting.manual_qris_url = String(req.body.ef_pb_manual_qris_url || '').trim();
-    if (req.body.manual_qris_file_id) {
-      setting.manual_qris_file_id = String(req.body.manual_qris_file_id).trim();
+
+    const freeMode = b.ef_pb_free_mode === 'yes' ? 'yes' : 'no';
+    const rawPayMode = String(b.payment_mode || '').trim();
+    const paymentMode = VALID_PAYMENT_MODES.includes(rawPayMode)
+      ? rawPayMode
+      : b.ef_pb_use_midtrans === 'yes'
+        ? 'midtrans_qris'
+        : 'manual_qris_cash';
+
+    const envMode = b.midtrans_environment === 'production' ? 'production' : 'sandbox';
+    const expiryMinutes = Math.min(30, Math.max(1, toInt(b.payment_expiry_minutes, 5)));
+
+    // Validasi kewarasan prefix Server Key agar key Sandbox & Production tidak tertukar
+    const sbServerInput = String(b.midtrans_sandbox_server_key || '').trim();
+    const sbClientInput = String(b.midtrans_sandbox_client_key || '').trim();
+    const prodServerInput = String(b.midtrans_prod_server_key || '').trim();
+    const prodClientInput = String(b.midtrans_prod_client_key || '').trim();
+
+    if (sbServerInput && /^Mid-server-/i.test(sbServerInput) && !/^SB-/i.test(sbServerInput)) {
+      return res.redirect(
+        '/admin/payment?err=' +
+          encodeURIComponent(
+            'Server Key yang Anda masukkan di kolom SANDBOX terlihat seperti key PRODUCTION (tidak diawali SB-). Harap periksa kembali!'
+          )
+      );
     }
+
+    if (prodServerInput && /^SB-/i.test(prodServerInput)) {
+      return res.redirect(
+        '/admin/payment?err=' +
+          encodeURIComponent(
+            'Server Key yang Anda masukkan di kolom PRODUCTION diawali SB- (key Sandbox). Harap masukkan Server Key Production yang benar!'
+          )
+      );
+    }
+
+    setting.free_mode = freeMode;
+    setting.payment_mode = paymentMode;
+    setting.use_midtrans = paymentMode === 'manual_qris_cash' ? 'no' : 'yes';
+    setting.environment = envMode;
+    setting.payment_expiry_minutes = expiryMinutes;
+
+    setting.manual_qris_url = String(b.ef_pb_manual_qris_url || '').trim();
+    if (b.manual_qris_file_id !== undefined) {
+      setting.manual_qris_file_id = String(b.manual_qris_file_id || '').trim();
+    }
+
+    // Simpan kredensial terenkripsi AES-256-GCM (jika input kosong & tidak dicentang hapus -> pertahankan key lama)
+    setting.setMidtransCredentials('sandbox', {
+      serverKey: sbServerInput,
+      clientKey: sbClientInput,
+      clearServer: b.clear_sandbox_server_key === '1',
+      clearClient: b.clear_sandbox_client_key === '1',
+    });
+
+    setting.setMidtransCredentials('production', {
+      serverKey: prodServerInput,
+      clientKey: prodClientInput,
+      clearServer: b.clear_prod_server_key === '1',
+      clearClient: b.clear_prod_client_key === '1',
+    });
+
     await setting.save();
 
-    const statusLabel =
-      setting.free_mode === 'yes'
-        ? 'Pengaturan Disimpan! MODE GRATIS AKTIF (Semua sesi langsung skip pembayaran).'
-        : 'Pengaturan Pembayaran Berhasil Disimpan (Mode Berbayar Aktif).';
-    return res.redirect('/admin/payment?msg=' + encodeURIComponent(statusLabel));
+    const modeLabels = {
+      manual_qris_cash: 'QRIS Manual & Cash (ACC Operator)',
+      midtrans_qris: `Midtrans QRIS Otomatis (${envMode.toUpperCase()} • ${expiryMinutes} Menit)`,
+      midtrans_qris_cash: `Midtrans QRIS + Cash Hybrid (${envMode.toUpperCase()} • ${expiryMinutes} Menit)`,
+    };
+
+    if (freeMode === 'yes') {
+      return res.redirect(
+        '/admin/payment?msg=' +
+          encodeURIComponent('Pengaturan Disimpan! MODE GRATIS AKTIF (Semua sesi langsung Rp 0).')
+      );
+    }
+
+    const activeCreds = setting.getMidtransCredentials(envMode);
+    if (paymentMode !== 'manual_qris_cash' && !activeCreds.hasServerKey) {
+      return res.redirect(
+        '/admin/payment?err=' +
+          encodeURIComponent(
+            `Mode "${modeLabels[paymentMode]}" tersimpan, namun Server Key Midtrans ${envMode.toUpperCase()} belum diisi!`
+          )
+      );
+    }
+
+    return res.redirect(
+      '/admin/payment?msg=' +
+        encodeURIComponent(`Pengaturan Pembayaran tersimpan! Mode aktif: ${modeLabels[paymentMode]}.`)
+    );
   } catch (err) {
-    return res.status(500).send(`Gagal menyimpan payment: ${err.message}`);
+    return res.redirect('/admin/payment?err=' + encodeURIComponent(`Gagal menyimpan payment: ${err.message}`));
   }
 };
 
+exports.testMidtransConnection = async (req, res) => {
+  try {
+    const env = req.body.environment === 'production' ? 'production' : 'sandbox';
+    const typedServerKey = String(req.body.server_key || '').trim();
+
+    let serverKeyToTest = typedServerKey;
+    if (!serverKeyToTest) {
+      const setting = await Setting.getGlobal();
+      const savedCreds = setting.getMidtransCredentials(env);
+      serverKeyToTest = savedCreds.serverKey;
+    }
+
+    if (!serverKeyToTest) {
+      return res.status(400).json({
+        success: false,
+        message: `Server Key Midtrans ${env === 'production' ? 'Production' : 'Sandbox'} belum diisi atau belum tersimpan.`,
+      });
+    }
+
+    const result = await testMidtransCredentials({
+      serverKey: serverKeyToTest,
+      environment: env,
+    });
+    return res.json({ success: true, message: result.message });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || 'Koneksi Midtrans gagal.' });
+  }
+};
+
+// =========================================================================
+// 4. STORAGE / CADANGAN API IMAGEKIT.IO
+// =========================================================================
 exports.getStoragePage = (req, res) => {
   return res.redirect('/admin/payment#storage-section');
 };
@@ -1165,7 +1310,6 @@ exports.createVouchers = async (req, res) => {
     const rawAllowedPkg = String(req.body.allowed_package || 'both').trim().toLowerCase();
     const allowedPackage = ['strip', 'news', 'both'].includes(rawAllowedPkg) ? rawAllowedPkg : 'both';
 
-    // Support input strip_count (kelipatan 2: 2, 4, 6...) atau qty_strip (lembar 4R: 1, 2, 3...)
     let qtyStrip = clampSheetQty(req.body.qty_strip, 1);
     if (req.body.strip_count !== undefined && req.body.strip_count !== '') {
       const sc = toInt(req.body.strip_count, 2);
@@ -1222,7 +1366,6 @@ exports.createVouchers = async (req, res) => {
       return res.redirect('/admin/vouchers?msg=' + encodeURIComponent(`Voucher ${code} berhasil dibuat!`));
     }
 
-    // BULK GENERATE (Mendukung 1 s/d 1000 kode dengan insertMany super cepat)
     const qty = Math.min(MAX_BULK_VOUCHER_QTY, Math.max(1, toInt(req.body.qty, 100)));
     const prefix = String(req.body.prefix || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
     const batchId = `B${dayjs().tz('Asia/Jakarta').format('YYMMDDHHmmss')}`;
@@ -1330,7 +1473,6 @@ exports.deleteVoucherBatch = async (req, res) => {
   }
 };
 
-// Simpan kustomisasi desain E-Voucher ke EventProfile agar bisa disesuaikan langsung di tempat
 exports.saveEvoucherTheme = async (req, res) => {
   try {
     const eventId = String(req.body.event_id || '').trim();

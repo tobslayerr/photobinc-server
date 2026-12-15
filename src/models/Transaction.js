@@ -46,6 +46,39 @@ const transactionSchema = new mongoose.Schema(
       index: true,
     },
     payment_method: { type: String, default: 'qris' },
+
+    // Detail Mode Pembayaran, Midtrans Core API QRIS, & Antrean ACC Operator
+    payment_mode: {
+      type: String,
+      enum: ['manual_qris_cash', 'midtrans_qris', 'midtrans_qris_cash', 'free', 'voucher'],
+      default: 'manual_qris_cash',
+    },
+    payment_channel: {
+      type: String,
+      enum: ['manual_qris', 'cash', 'midtrans_qris', 'voucher', 'gratis', 'pending_choice'],
+      default: 'manual_qris',
+      index: true,
+    },
+    requires_operator_approval: { type: Boolean, default: false, index: true },
+
+    midtrans_environment: {
+      type: String,
+      enum: ['', 'sandbox', 'production'],
+      default: '',
+    },
+    midtrans_transaction_id: { type: String, default: '' },
+    midtrans_qr_string: { type: String, default: '' },
+    midtrans_qr_url: { type: String, default: '' },
+    midtrans_status: { type: String, default: '' },
+    payment_expires_at: { type: Date, default: null, index: true },
+
+    cancelled_by: {
+      type: String,
+      enum: ['', 'user', 'operator', 'expired', 'midtrans'],
+      default: '',
+    },
+    cancelled_at: { type: Date, default: null },
+
     media_link: { type: String, default: '' },
     all_files: { type: String, default: '' },
     print_url: { type: String, default: '' },
@@ -116,8 +149,9 @@ const transactionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Index komposit untuk polling FIFO antrean cetak Python Bridge, alert "Siapkan Kertas", & pantauan upload QR
+// Index komposit untuk polling FIFO antrean cetak, antrean ACC pembayaran operator, & pantauan upload QR
 transactionSchema.index({ auto_print_state: 1, createdAt: 1 });
+transactionSchema.index({ status: 1, requires_operator_approval: 1, createdAt: -1 });
 transactionSchema.index({ status: 1, print_url: 1, createdAt: -1 });
 transactionSchema.index({ media_upload_status: 1, media_upload_updated_at: -1 });
 

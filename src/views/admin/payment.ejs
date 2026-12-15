@@ -1,8 +1,128 @@
 <%- include('partials/header') %>
-<div style="display:flex; flex-direction:column; gap:24px; max-width:920px;">
+<style>
+  .pay-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .pay-mode-card {
+    display: block;
+    border: 2.5px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 14px;
+    background: #f8fafc;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    position: relative;
+  }
+  .pay-mode-card:hover {
+    border-color: #111;
+    background: #fff;
+  }
+  .pay-mode-card.is-selected {
+    border-color: #111;
+    background: #fefce8;
+    box-shadow: 4px 4px 0 #111;
+  }
+  .pay-mode-card input[type="radio"] {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 18px;
+    height: 18px;
+    accent-color: #111;
+    cursor: pointer;
+  }
+  .pay-mode-badge {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 900;
+    padding: 2px 8px;
+    border-radius: 99px;
+    border: 1.5px solid #111;
+    margin-bottom: 6px;
+    letter-spacing: 0.4px;
+  }
+  .pay-mode-title {
+    font-size: 14.5px;
+    font-weight: 900;
+    color: #0f172a;
+    margin: 0 24px 5px 0;
+  }
+  .pay-mode-desc {
+    font-size: 12px;
+    color: #475569;
+    line-height: 1.45;
+    margin: 0;
+    font-weight: 600;
+  }
+  .vault-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .vault-card {
+    border: 2px solid #111;
+    border-radius: 12px;
+    padding: 16px;
+    background: #fff;
+    transition: all 0.15s ease;
+  }
+  .vault-card.is-active-env {
+    box-shadow: 4px 4px 0 #111;
+  }
+  .vault-card.env-sandbox.is-active-env {
+    background: #fffbeb;
+    border-color: #b45309;
+  }
+  .vault-card.env-prod.is-active-env {
+    background: #f0fdf4;
+    border-color: #15803d;
+  }
+  .vault-input {
+    width: 100%;
+    padding: 9px 11px;
+    border: 2px solid #111;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 12.5px;
+    background: #fff;
+    box-sizing: border-box;
+  }
+  .vault-masked-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #ecfdf5;
+    color: #065f46;
+    border: 1.5px solid #10b981;
+    padding: 3px 9px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 800;
+    margin-bottom: 6px;
+  }
+  .vault-empty-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1.5px solid #f87171;
+    padding: 3px 9px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 800;
+    margin-bottom: 6px;
+  }
+</style>
+
+<div style="display:flex; flex-direction:column; gap:24px; max-width:960px;">
 
   <!-- ===================================================================== -->
-  <!-- BAGIAN 1: PENGATURAN MODE PEMBAYARAN                                  -->
+  <!-- BAGIAN 1: PENGATURAN MODE PEMBAYARAN & MIDTRANS TERENKRIPSI           -->
   <!-- ===================================================================== -->
   <div style="background:#fff; padding:26px; border:2px solid #111; border-radius:14px; box-shadow:6px 6px 0 #111;">
     <h1 style="border-bottom:2px solid #111; padding-bottom:12px; margin-top:0; font-size:22px;">
@@ -16,14 +136,14 @@
       </div>
     <% } %>
 
-    <form method="POST" action="/admin/payment/save">
-      <!-- SAKLAR MODE BERBAYAR / MODE GRATIS (SKIP PAYMENT) -->
+    <form method="POST" action="/admin/payment/save" autocomplete="off">
+      <!-- 1. SAKLAR MODE BERBAYAR / MODE GRATIS -->
       <div style="margin-bottom:22px; padding:16px; border:2px solid #111; border-radius:10px; background:#f8fafc;">
         <label for="ef_pb_free_mode" style="display:block; font-weight:800; margin-bottom:8px; font-size:15px;">
           <i class="ri-gift-line"></i> Status Pembayaran Sesi Photobooth
         </label>
-        <select name="ef_pb_free_mode" id="ef_pb_free_mode" style="width:100%; max-width:460px; padding:10px 12px; border:2px solid #111; border-radius:8px; font-weight:700; background:#fff;">
-          <option value="no" <%= setting.free_mode !== 'yes' ? 'selected' : '' %>>Mode Berbayar (Normal — QRIS / Midtrans + Voucher)</option>
+        <select name="ef_pb_free_mode" id="ef_pb_free_mode" style="width:100%; max-width:480px; padding:10px 12px; border:2px solid #111; border-radius:8px; font-weight:700; background:#fff;">
+          <option value="no" <%= setting.free_mode !== 'yes' ? 'selected' : '' %>>Mode Berbayar (Normal — QRIS / Midtrans / Cash + Voucher)</option>
           <option value="yes" <%= setting.free_mode === 'yes' ? 'selected' : '' %>>Mode Gratis (Skip Payment — Semua Sesi Langsung Rp 0)</option>
         </select>
 
@@ -31,39 +151,228 @@
           <i class="ri-checkbox-circle-fill"></i> MODE GRATIS AKTIF: Seluruh sesi foto langsung melewati halaman pembayaran (Rp 0), Midtrans/QRIS dilewati, kuota voucher tidak terpotong, dan transaksi tetap tercatat di Rekap Penjualan dengan status <code>MODE GRATIS</code>.
         </div>
         <p id="paid_mode_notice" style="color:#475569; font-weight:600; font-size:12.5px; margin:8px 0 0; <%= setting.free_mode === 'yes' ? 'display:none;' : '' %>">
-          Aktifkan <strong>Mode Gratis</strong> untuk event gratis/promosi agar pengunjung langsung masuk ke sesi foto tanpa scan QRIS.
+          Pilih salah satu dari <strong>3 Mode Pembayaran</strong> di bawah saat Mode Berbayar aktif.
         </p>
       </div>
 
-      <!-- PENGATURAN GATEWAY (OTOMATIS MEREDUP SAAT MODE GRATIS, NILAI TETAP TERSIMPAN) -->
+      <!-- 2. PENGATURAN 3 MODE PEMBAYARAN (MEREDUP SAAT MODE GRATIS, NILAI TETAP TERSIMPAN) -->
       <div id="paid_gateway_section" style="transition:opacity 0.2s ease; <%= setting.free_mode === 'yes' ? 'opacity:0.45;' : '' %>">
-        <div style="margin-bottom:20px;">
-          <label style="display:block; font-weight:800; margin-bottom:8px;">Metode Utama Gateway?</label>
-          <select name="ef_pb_use_midtrans" style="width:100%; max-width:420px; padding:10px 12px; border:2px solid #111; border-radius:8px; font-weight:600;">
-            <option value="yes" <%= setting.use_midtrans === 'yes' ? 'selected' : '' %>>Ya, Otomatis via Midtrans Snap</option>
-            <option value="no" <%= setting.use_midtrans !== 'yes' ? 'selected' : '' %>>Tidak, Manual Upload QRIS (ACC Operator)</option>
-          </select>
-          <p style="color:#dc2626; font-weight:700; font-size:12.5px; margin:6px 0 0;">
-            Pilih 'Tidak' jika Midtrans gangguan atau ingin menggunakan rekening/QRIS manual dengan konfirmasi Operator.
-          </p>
+        <label style="display:block; font-weight:800; margin-bottom:10px; font-size:15px;">
+          <i class="ri-exchange-dollar-line"></i> Pilih Metode Pembayaran Aktif
+        </label>
+
+        <div class="pay-mode-grid">
+          <!-- MODE 1: MANUAL QRIS + CASH -->
+          <label class="pay-mode-card <%= effectivePaymentMode === 'manual_qris_cash' ? 'is-selected' : '' %>" data-mode="manual_qris_cash">
+            <input type="radio" name="payment_mode" value="manual_qris_cash" <%= effectivePaymentMode === 'manual_qris_cash' ? 'checked' : '' %> />
+            <span class="pay-mode-badge" style="background:#e0f2fe; color:#0369a1;">ACC OPERATOR</span>
+            <h3 class="pay-mode-title">QRIS Manual &amp; Cash</h3>
+            <p class="pay-mode-desc">
+              Menampilkan gambar QRIS manual yang diupload di bawah (atau bayar tunai). Operator menekan tombol <strong>ACC</strong> di dashboard sebelum tamu mulai foto.
+            </p>
+          </label>
+
+          <!-- MODE 2: MIDTRANS QRIS OTOMATIS -->
+          <label class="pay-mode-card <%= effectivePaymentMode === 'midtrans_qris' ? 'is-selected' : '' %>" data-mode="midtrans_qris">
+            <input type="radio" name="payment_mode" value="midtrans_qris" <%= effectivePaymentMode === 'midtrans_qris' ? 'checked' : '' %> />
+            <span class="pay-mode-badge" style="background:#dcfce7; color:#166534;">AUTO VERIFIKASI</span>
+            <h3 class="pay-mode-title">Midtrans QRIS Otomatis</h3>
+            <p class="pay-mode-desc">
+              QRIS dinamis sesuai nominal tampil langsung di box styled aplikasi (batas waktu 5 menit). <strong>Tidak masuk antrean ACC</strong>; operator hanya mendapat pengingat <strong>Siapkan Kertas</strong> saat lunas.
+            </p>
+          </label>
+
+          <!-- MODE 3: HYBRID MIDTRANS QRIS + CASH -->
+          <label class="pay-mode-card <%= effectivePaymentMode === 'midtrans_qris_cash' ? 'is-selected' : '' %>" data-mode="midtrans_qris_cash">
+            <input type="radio" name="payment_mode" value="midtrans_qris_cash" <%= effectivePaymentMode === 'midtrans_qris_cash' ? 'checked' : '' %> />
+            <span class="pay-mode-badge" style="background:#fef08a; color:#854d0e;">HYBRID 2 OPSI</span>
+            <h3 class="pay-mode-title">Midtrans QRIS + Cash</h3>
+            <p class="pay-mode-desc">
+              Pelanggan memilih <strong>QRIS (Otomatis tanpa ACC)</strong> atau <strong>Cash (Menunggu ACC Operator)</strong>. Transaksi QRIS otomatis dibatalkan di Midtrans bila tamu batal atau lewat 5 menit.
+            </p>
+          </label>
         </div>
 
-        <div style="margin-bottom:22px;">
-          <label style="display:block; font-weight:800; margin-bottom:8px;">Gambar QRIS (Mode Manual)</label>
+        <!-- PANEL GAMBAR QRIS MANUAL (KHUSUS MODE MANUAL_QRIS_CASH) -->
+        <div id="manual_qris_box" style="margin-bottom:22px; padding:16px; border:2px solid #111; border-radius:12px; background:#f8fafc; <%= effectivePaymentMode === 'manual_qris_cash' ? '' : 'display:none;' %>">
+          <label style="display:block; font-weight:800; margin-bottom:8px;">
+            <i class="ri-qr-code-line"></i> Gambar QRIS Manual (Untuk Mode QRIS Manual &amp; Cash)
+          </label>
           <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <input type="text" name="ef_pb_manual_qris_url" id="qris_image_url" value="<%= setting.manual_qris_url %>" style="flex:1; min-width:240px; padding:10px; border:2px solid #111; border-radius:8px;" placeholder="https://ik.imagekit.io/..." />
+            <input type="text" name="ef_pb_manual_qris_url" id="qris_image_url" value="<%= setting.manual_qris_url %>" style="flex:1; min-width:240px; padding:10px; border:2px solid #111; border-radius:8px; background:#fff;" placeholder="https://ik.imagekit.io/..." />
             <input type="hidden" name="manual_qris_file_id" id="manual_qris_file_id" value="<%= setting.manual_qris_file_id || '' %>" />
             <input type="file" id="qris_file_picker" accept="image/*" style="display:none;" />
             <button type="button" id="btn_upload_qris" class="pb-btn pb-btn-dark"><i class="ri-upload-cloud-2-line"></i> Upload QRIS</button>
           </div>
-          <div style="margin-top:16px;">
-            <img id="qris_preview" src="<%= setting.manual_qris_url %>" style="max-width:220px; border:3px dashed #111; padding:10px; border-radius:10px; <%= setting.manual_qris_url ? '' : 'display:none;' %>" />
+          <div style="margin-top:14px;">
+            <img id="qris_preview" src="<%= setting.manual_qris_url %>" style="max-width:210px; border:3px dashed #111; padding:10px; border-radius:10px; background:#fff; <%= setting.manual_qris_url ? '' : 'display:none;' %>" />
+          </div>
+        </div>
+
+        <!-- PANEL KONFIGURASI MIDTRANS CORE API QRIS + BRANKAS ENKRIPSI -->
+        <div id="midtrans_config_box" style="margin-bottom:22px; padding:18px; border:2.5px solid #111; border-radius:12px; background:#f8fafc; <%= effectivePaymentMode !== 'manual_qris_cash' ? '' : 'display:none;' %>">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:2px dashed #cbd5e1; padding-bottom:12px; margin-bottom:14px;">
+            <div>
+              <h2 style="margin:0; font-size:17px;">
+                <i class="ri-shield-keyhole-line"></i> Midtrans Core API QRIS (Terproteksi AES-256-GCM)
+              </h2>
+              <div style="font-size:12px; color:#475569; font-weight:600; margin-top:3px;">
+                Server Key disimpan dalam bentuk ciphertext terenkripsi &amp; tidak pernah dikirim ke browser maupun APK tablet.
+              </div>
+            </div>
+            <% if (midtransSummary && midtransSummary.encryptionDedicated) { %>
+              <span style="background:#dcfce7; color:#166534; border:1.5px solid #15803d; padding:4px 10px; border-radius:99px; font-size:11.5px; font-weight:900;">
+                <i class="ri-lock-2-fill"></i> VAULT KEY .ENV AKTIF
+              </span>
+            <% } else { %>
+              <span style="background:#fef3c7; color:#92400e; border:1.5px solid #d97706; padding:4px 10px; border-radius:99px; font-size:11.5px; font-weight:900;" title="Tambahkan CREDENTIAL_ENCRYPTION_KEY di Environment Variables Vercel untuk isolasi kunci ekstra">
+                <i class="ri-shield-check-fill"></i> AES-256-GCM AKTIF (Set CREDENTIAL_ENCRYPTION_KEY di .env)
+              </span>
+            <% } %>
+          </div>
+
+          <!-- ENVIRONMENT AKTIF & TIMER BAYAR -->
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; margin-bottom:14px;">
+            <div>
+              <label for="midtrans_environment" style="display:block; font-weight:800; margin-bottom:6px; font-size:13px;">
+                <i class="ri-bug-line"></i> Mode Environment Midtrans
+              </label>
+              <select name="midtrans_environment" id="midtrans_environment" style="width:100%; padding:10px 12px; border:2px solid #111; border-radius:8px; font-weight:800; background:#fff;">
+                <option value="sandbox" <%= setting.environment !== 'production' ? 'selected' : '' %>>SANDBOX (Mode Tes / Simulasi QRIS)</option>
+                <option value="production" <%= setting.environment === 'production' ? 'selected' : '' %>>PRODUCTION (Live / Uang Asli)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="payment_expiry_minutes" style="display:block; font-weight:800; margin-bottom:6px; font-size:13px;">
+                <i class="ri-timer-line"></i> Batas Waktu Pembayaran QRIS (Menit)
+              </label>
+              <input type="number" name="payment_expiry_minutes" id="payment_expiry_minutes" min="1" max="30" value="<%= setting.payment_expiry_minutes || 5 %>" style="width:100%; padding:9px 12px; border:2px solid #111; border-radius:8px; font-weight:800; background:#fff; box-sizing:border-box;" />
+              <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:4px;">
+                Default 5 menit. Otomatis dibatalkan di Midtrans bila waktu habis atau tamu menekan Batal.
+              </div>
+            </div>
+          </div>
+
+          <!-- BRANKAS 2 ENVIRONMENT: SANDBOX & PRODUCTION -->
+          <div class="vault-grid">
+            <!-- KARTU SANDBOX -->
+            <div class="vault-card env-sandbox <%= setting.environment !== 'production' ? 'is-active-env' : '' %>" id="vault_card_sandbox">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <strong style="font-size:14.5px; color:#92400e;">
+                  <i class="ri-flask-line"></i> Kredensial SANDBOX (Tes)
+                </strong>
+                <span id="badge_env_sandbox" style="background:#fef08a; border:1.5px solid #111; padding:2px 8px; border-radius:99px; font-size:10.5px; font-weight:900; <%= setting.environment !== 'production' ? '' : 'display:none;' %>">
+                  SEDANG DIPAKAI
+                </span>
+              </div>
+
+              <div style="margin-bottom:12px;">
+                <label style="display:block; font-weight:800; font-size:12.5px; margin-bottom:4px;">Server Key Sandbox</label>
+                <% if (midtransSummary.sandbox.hasServerKey) { %>
+                  <div class="vault-masked-pill">
+                    <i class="ri-lock-fill"></i> Tersimpan: <code><%= midtransSummary.sandbox.serverKeyMasked %></code>
+                  </div>
+                <% } else { %>
+                  <div class="vault-empty-pill"><i class="ri-alert-fill"></i> Belum diisi</div>
+                <% } %>
+                <input type="password" name="midtrans_sandbox_server_key" id="midtrans_sandbox_server_key" class="vault-input" placeholder="<%= midtransSummary.sandbox.hasServerKey ? 'Kosongkan jika tidak ingin mengganti key' : 'SB-Mid-server-xxxxxxxxxxxx' %>" autocomplete="new-password" />
+                <% if (midtransSummary.sandbox.hasServerKey) { %>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; color:#b91c1c; margin-top:5px; cursor:pointer;">
+                    <input type="checkbox" name="clear_sandbox_server_key" value="1" /> Hapus Server Key Sandbox tersimpan
+                  </label>
+                <% } %>
+              </div>
+
+              <div style="margin-bottom:12px;">
+                <label style="display:block; font-weight:800; font-size:12.5px; margin-bottom:4px;">Client Key Sandbox (Opsional)</label>
+                <% if (midtransSummary.sandbox.hasClientKey) { %>
+                  <div class="vault-masked-pill">
+                    <i class="ri-lock-fill"></i> Tersimpan: <code><%= midtransSummary.sandbox.clientKeyMasked %></code>
+                  </div>
+                <% } %>
+                <input type="password" name="midtrans_sandbox_client_key" id="midtrans_sandbox_client_key" class="vault-input" placeholder="<%= midtransSummary.sandbox.hasClientKey ? 'Kosongkan jika tidak ingin mengganti' : 'SB-Mid-client-xxxxxxxxxxxx' %>" autocomplete="new-password" />
+                <% if (midtransSummary.sandbox.hasClientKey) { %>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; color:#b91c1c; margin-top:5px; cursor:pointer;">
+                    <input type="checkbox" name="clear_sandbox_client_key" value="1" /> Hapus Client Key Sandbox
+                  </label>
+                <% } %>
+              </div>
+
+              <button type="button" class="pb-btn btn-test-midtrans" data-env="sandbox" style="background:#fef08a; color:#111; border:2px solid #111; width:100%;">
+                <i class="ri-wifi-line"></i> Tes Koneksi Sandbox
+              </button>
+            </div>
+
+            <!-- KARTU PRODUCTION -->
+            <div class="vault-card env-prod <%= setting.environment === 'production' ? 'is-active-env' : '' %>" id="vault_card_production">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <strong style="font-size:14.5px; color:#166534;">
+                  <i class="ri-shield-star-line"></i> Kredensial PRODUCTION (Live)
+                </strong>
+                <span id="badge_env_production" style="background:#86efac; border:1.5px solid #111; padding:2px 8px; border-radius:99px; font-size:10.5px; font-weight:900; <%= setting.environment === 'production' ? '' : 'display:none;' %>">
+                  SEDANG DIPAKAI
+                </span>
+              </div>
+
+              <div style="margin-bottom:12px;">
+                <label style="display:block; font-weight:800; font-size:12.5px; margin-bottom:4px;">Server Key Production</label>
+                <% if (midtransSummary.production.hasServerKey) { %>
+                  <div class="vault-masked-pill">
+                    <i class="ri-lock-fill"></i> Tersimpan: <code><%= midtransSummary.production.serverKeyMasked %></code>
+                  </div>
+                <% } else { %>
+                  <div class="vault-empty-pill"><i class="ri-alert-fill"></i> Belum diisi</div>
+                <% } %>
+                <input type="password" name="midtrans_prod_server_key" id="midtrans_prod_server_key" class="vault-input" placeholder="<%= midtransSummary.production.hasServerKey ? 'Kosongkan jika tidak ingin mengganti key' : 'Mid-server-xxxxxxxxxxxx' %>" autocomplete="new-password" />
+                <% if (midtransSummary.production.hasServerKey) { %>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; color:#b91c1c; margin-top:5px; cursor:pointer;">
+                    <input type="checkbox" name="clear_prod_server_key" value="1" /> Hapus Server Key Production tersimpan
+                  </label>
+                <% } %>
+              </div>
+
+              <div style="margin-bottom:12px;">
+                <label style="display:block; font-weight:800; font-size:12.5px; margin-bottom:4px;">Client Key Production (Opsional)</label>
+                <% if (midtransSummary.production.hasClientKey) { %>
+                  <div class="vault-masked-pill">
+                    <i class="ri-lock-fill"></i> Tersimpan: <code><%= midtransSummary.production.clientKeyMasked %></code>
+                  </div>
+                <% } %>
+                <input type="password" name="midtrans_prod_client_key" id="midtrans_prod_client_key" class="vault-input" placeholder="<%= midtransSummary.production.hasClientKey ? 'Kosongkan jika tidak ingin mengganti' : 'Mid-client-xxxxxxxxxxxx' %>" autocomplete="new-password" />
+                <% if (midtransSummary.production.hasClientKey) { %>
+                  <label style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:700; color:#b91c1c; margin-top:5px; cursor:pointer;">
+                    <input type="checkbox" name="clear_prod_client_key" value="1" /> Hapus Client Key Production
+                  </label>
+                <% } %>
+              </div>
+
+              <button type="button" class="pb-btn btn-test-midtrans" data-env="production" style="background:#86efac; color:#111; border:2px solid #111; width:100%;">
+                <i class="ri-wifi-line"></i> Tes Koneksi Production
+              </button>
+            </div>
+          </div>
+
+          <!-- URL WEBHOOK MIDTRANS -->
+          <div style="margin-top:16px; padding:12px 14px; background:#eff6ff; border:2px solid #0284c7; border-radius:10px;">
+            <div style="font-size:12.5px; font-weight:800; color:#0c4a6e; margin-bottom:6px;">
+              <i class="ri-webhook-line"></i> Payment Notification URL (Webhook Midtrans — Opsional untuk update super instan)
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <input type="text" id="midtrans_webhook_url" readonly value="<%= webhookUrl %>" style="flex:1; min-width:240px; padding:8px 10px; border:1.5px solid #0284c7; border-radius:8px; font-family:monospace; font-size:12px; background:#fff; color:#0f172a; font-weight:700;" />
+              <button type="button" id="btn_copy_webhook" class="pb-btn pb-btn-dark" style="padding:8px 14px;">
+                <i class="ri-file-copy-line"></i> Salin URL
+              </button>
+            </div>
+            <div style="font-size:11.5px; color:#334155; margin-top:6px; font-weight:600;">
+              Tempel di <strong>Midtrans Dashboard &rarr; Settings &rarr; Configuration &rarr; Payment Notification URL</strong> (baik di Sandbox maupun Production). Aplikasi juga tetap memiliki polling otomatis sebagai cadangan.
+            </div>
           </div>
         </div>
       </div>
 
       <button type="submit" class="pb-btn pb-btn-green" style="color:#111; border:2px solid #111; box-shadow:3px 3px 0 #111;">
-        <i class="ri-save-line"></i> Simpan Mode Pembayaran
+        <i class="ri-save-line"></i> Simpan Pengaturan Pembayaran
       </button>
     </form>
   </div>
@@ -248,7 +557,92 @@
   freeModeSelect.addEventListener('change', syncFreeModeUI);
   syncFreeModeUI();
 
-  // --- 2. UPLOAD QRIS MANUAL (SELALU KE AKUN PRIMARY .ENV) ---
+  // --- 2. SINKRONISASI 3 KARTU MODE PEMBAYARAN & ENVIRONMENT MIDTRANS ---
+  const modeCards = document.querySelectorAll('.pay-mode-card');
+  const modeRadios = document.querySelectorAll('input[name="payment_mode"]');
+  const manualQrisBox = document.getElementById('manual_qris_box');
+  const midtransConfigBox = document.getElementById('midtrans_config_box');
+
+  function syncPaymentModeUI() {
+    let activeMode = 'manual_qris_cash';
+    modeRadios.forEach((r) => {
+      if (r.checked) activeMode = r.value;
+    });
+
+    modeCards.forEach((card) => {
+      card.classList.toggle('is-selected', card.dataset.mode === activeMode);
+    });
+
+    manualQrisBox.style.display = activeMode === 'manual_qris_cash' ? 'block' : 'none';
+    midtransConfigBox.style.display = activeMode !== 'manual_qris_cash' ? 'block' : 'none';
+  }
+
+  modeRadios.forEach((r) => r.addEventListener('change', syncPaymentModeUI));
+  syncPaymentModeUI();
+
+  const envSelect = document.getElementById('midtrans_environment');
+  const vaultSandbox = document.getElementById('vault_card_sandbox');
+  const vaultProd = document.getElementById('vault_card_production');
+  const badgeSandbox = document.getElementById('badge_env_sandbox');
+  const badgeProd = document.getElementById('badge_env_production');
+
+  function syncMidtransEnvUI() {
+    const isProd = envSelect.value === 'production';
+    vaultSandbox.classList.toggle('is-active-env', !isProd);
+    vaultProd.classList.toggle('is-active-env', isProd);
+    badgeSandbox.style.display = isProd ? 'none' : 'inline-block';
+    badgeProd.style.display = isProd ? 'inline-block' : 'none';
+  }
+  envSelect.addEventListener('change', syncMidtransEnvUI);
+  syncMidtransEnvUI();
+
+  // --- 3. TES KONEKSI MIDTRANS (SANDBOX & PRODUCTION) ---
+  document.querySelectorAll('.btn-test-midtrans').forEach((testBtn) => {
+    testBtn.addEventListener('click', async () => {
+      const env = testBtn.dataset.env === 'production' ? 'production' : 'sandbox';
+      const inputEl = document.getElementById(
+        env === 'production' ? 'midtrans_prod_server_key' : 'midtrans_sandbox_server_key'
+      );
+      const typedKey = inputEl ? inputEl.value.trim() : '';
+      const orig = testBtn.innerHTML;
+      testBtn.innerHTML = 'Menguji koneksi Midtrans...';
+      testBtn.disabled = true;
+
+      try {
+        const res = await fetch('/admin/payment/test-midtrans', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ environment: env, server_key: typedKey }),
+        });
+        const json = await res.json();
+        alert(json.success ? 'BERHASIL: ' + json.message : 'GAGAL: ' + json.message);
+      } catch (e) {
+        alert('Error: ' + e.message);
+      } finally {
+        testBtn.innerHTML = orig;
+        testBtn.disabled = false;
+      }
+    });
+  });
+
+  // --- 4. SALIN WEBHOOK URL ---
+  const copyWebhookBtn = document.getElementById('btn_copy_webhook');
+  const webhookInput = document.getElementById('midtrans_webhook_url');
+  if (copyWebhookBtn && webhookInput) {
+    copyWebhookBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(webhookInput.value);
+        const orig = copyWebhookBtn.innerHTML;
+        copyWebhookBtn.innerHTML = '<i class="ri-check-line"></i> Tersalin!';
+        setTimeout(() => { copyWebhookBtn.innerHTML = orig; }, 1600);
+      } catch (_) {
+        webhookInput.select();
+        document.execCommand('copy');
+      }
+    });
+  }
+
+  // --- 5. UPLOAD QRIS MANUAL (SELALU KE AKUN PRIMARY .ENV) ---
   const picker = document.getElementById('qris_file_picker');
   const btn = document.getElementById('btn_upload_qris');
   btn.addEventListener('click', () => { picker.value = ''; picker.click(); });
@@ -292,7 +686,7 @@
     }
   });
 
-  // --- 3. TES KONEKSI & HAPUS AKUN IMAGEKIT CADANGAN ---
+  // --- 6. TES KONEKSI & HAPUS AKUN IMAGEKIT CADANGAN ---
   document.querySelectorAll('.btn-test-acc').forEach((testBtn) => {
     testBtn.addEventListener('click', async () => {
       const accountId = testBtn.dataset.accountId;

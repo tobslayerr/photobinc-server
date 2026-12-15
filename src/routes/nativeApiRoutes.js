@@ -13,6 +13,9 @@ router.get('/frames', ctrl.getFrames);
 router.post('/voucher/validate', ctrl.validateVoucher);
 router.post('/transaction/create', ctrl.createTransaction);
 router.get('/transaction/check', ctrl.checkPayment);
+router.post('/transaction/cancel', ctrl.cancelTransaction);
+router.post('/midtrans/webhook', ctrl.handleMidtransWebhook);
+
 router.get('/media/imagekit-auth', ctrl.getImageKitAuth);
 router.post('/media/register', ctrl.registerUploadedMedia);
 router.post('/media/upload', upload.single('file'), ctrl.uploadMediaFallback);

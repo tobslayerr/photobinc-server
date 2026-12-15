@@ -7,6 +7,7 @@ dayjs.extend(timezone);
 
 const Setting = require('../models/Setting');
 const Transaction = require('../models/Transaction');
+const Voucher = require('../models/Voucher');
 const MediaAsset = require('../models/MediaAsset');
 const Frame = require('../models/Frame');
 const { deleteFileIds } = require('../services/mediaService');
@@ -204,6 +205,30 @@ function serializePrintSettings(setting, includeToken = true) {
   return payload;
 }
 
+// Kembalikan kuota voucher jika transaksi pending ditolak oleh operator
+async function rollbackOrderVouchers(trx) {
+  if (!trx || !trx.order_id) return;
+  const codes =
+    Array.isArray(trx.voucher_codes) && trx.voucher_codes.length > 0
+      ? trx.voucher_codes
+      : trx.voucher_code
+        ? String(trx.voucher_code).split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)
+        : [];
+  if (codes.length === 0) return;
+
+  await Voucher.updateMany(
+    {
+      code: { $in: codes },
+      usage_count: { $gt: 0 },
+      $or: [{ used_order_ids: trx.order_id }, { used_order_id: trx.order_id }],
+    },
+    {
+      $inc: { usage_count: -1 },
+      $pull: { used_order_ids: trx.order_id },
+    }
+  ).catch(() => {});
+}
+
 // Helper untuk melewati antrean auto-print dan langsung membuka QR yang tertahan
 async function releasePendingAutoPrintJobs(reasonStatus = 'SKIPPED_BY_OPERATOR', filterOrderIds = null) {
   const filter = {
@@ -234,7 +259,7 @@ async function releasePendingAutoPrintJobs(reasonStatus = 'SKIPPED_BY_OPERATOR',
   return Number(result?.modifiedCount || 0);
 }
 
-// Helper penghapusan aman file print-only (3 lapis pengaman seperti logika asli)
+// Helper penghapusan aman file print-only (3 lapis pengaman)
 async function cleanupPrintOnlyFileIfSafe(trx) {
   let deletedFromImageKit = false;
   let fileIdToDelete = trx.print_file_id || '';
@@ -281,6 +306,7 @@ async function cleanupPrintOnlyFileIfSafe(trx) {
 
 // =========================================================================
 // DASHBOARD & ANTREAN PEMBAYARAN OPERATOR
+// (HANYA menampilkan transaksi yang wajib ACC operator: QRIS Manual / Cash)
 // =========================================================================
 
 exports.renderDashboard = async (req, res) => {
@@ -303,12 +329,15 @@ exports.getPaymentQueue = async (req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     const todayWib = dayjs().tz('Asia/Jakarta').format('YYYY-MM-DD');
 
+    // Transaksi Midtrans QRIS diverifikasi otomatis & TIDAK masuk antrean ACC operator
     const rows = await Transaction.find({
       status: 'pending',
+      payment_channel: { $ne: 'midtrans_qris' },
+      requires_operator_approval: { $ne: false },
       created_at_wib: { $gte: `${todayWib} 00:00:00`, $lte: `${todayWib} 23:59:59` },
     })
       .select(
-        'order_id parent_order_id is_addon package_name frame_info amount unit_price original_amount discount_amount voucher_code voucher_codes voucher_count print_qty created_at_wib'
+        'order_id parent_order_id is_addon package_name frame_info amount unit_price original_amount discount_amount voucher_code voucher_codes voucher_count print_qty payment_method payment_mode payment_channel created_at_wib'
       )
       .sort({ createdAt: 1 })
       .lean();
@@ -320,6 +349,7 @@ exports.getPaymentQueue = async (req, res) => {
       const voucherCodes = Array.isArray(row.voucher_codes) && row.voucher_codes.length > 0
         ? row.voucher_codes
         : (row.voucher_code ? [row.voucher_code] : []);
+      const channel = String(row.payment_channel || 'manual_qris').toLowerCase();
 
       return {
         order_id: row.order_id,
@@ -338,6 +368,9 @@ exports.getPaymentQueue = async (req, res) => {
         is_strip: isStrip,
         strip_count: isStrip ? printQty * 2 : printQty,
         qty_label: buildQtyLabel(printQty, isStrip),
+        payment_mode: row.payment_mode || 'manual_qris_cash',
+        payment_channel: channel,
+        payment_channel_label: channel === 'cash' ? 'CASH (TUNAI)' : 'QRIS / CASH MANUAL',
         created_at_wib: row.created_at_wib,
       };
     });
@@ -354,9 +387,17 @@ exports.admitPayment = async (req, res) => {
     const method = String(req.body.payment_method || 'qris').toLowerCase().trim();
     if (!orderId) return res.status(400).json({ success: false, message: 'order_id kosong' });
 
+    const isCash = method === 'cash';
     await Transaction.updateOne(
-      { order_id: orderId },
-      { $set: { status: 'lunas', payment_method: method === 'cash' ? 'cash' : 'qris' } }
+      { order_id: orderId, status: 'pending' },
+      {
+        $set: {
+          status: 'lunas',
+          payment_method: isCash ? 'cash' : 'qris',
+          payment_channel: isCash ? 'cash' : 'manual_qris',
+          requires_operator_approval: false,
+        },
+      }
     );
     return res.json({ success: true });
   } catch (err) {
@@ -369,7 +410,22 @@ exports.rejectPayment = async (req, res) => {
     const orderId = String(req.body.order_id || '').trim();
     if (!orderId) return res.status(400).json({ success: false, message: 'order_id kosong' });
 
-    await Transaction.updateOne({ order_id: orderId }, { $set: { status: 'cancelled' } });
+    const updated = await Transaction.findOneAndUpdate(
+      { order_id: orderId, status: 'pending' },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelled_by: 'operator',
+          cancelled_at: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (updated) {
+      await rollbackOrderVouchers(updated);
+    }
+
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -378,6 +434,7 @@ exports.rejectPayment = async (req, res) => {
 
 // =========================================================================
 // ANTREAN CETAK OPERATOR + NOTIF "SIAPKAN KERTAS" + PANTAUAN UPLOAD QR
+// (Transaksi Midtrans QRIS yang LUNAS langsung masuk ke Notif "SIAPKAN KERTAS")
 // =========================================================================
 
 exports.getPrintQueue = async (req, res) => {
@@ -397,12 +454,12 @@ exports.getPrintQueue = async (req, res) => {
         ],
       })
         .select(
-          'order_id parent_order_id is_addon package_name frame_info voucher_code voucher_codes voucher_count print_url print_qty printed_count printed_steps media_assets media_link media_upload_status media_upload_updated_at expected_media_count created_at_wib createdAt updatedAt auto_print_state auto_print_paper_type auto_print_current_copy auto_print_copies_remaining auto_print_printer_status auto_print_error qr_released qr_released_by'
+          'order_id parent_order_id is_addon package_name frame_info payment_method payment_channel midtrans_environment voucher_code voucher_codes voucher_count print_url print_qty printed_count printed_steps media_assets media_link media_upload_status media_upload_updated_at expected_media_count created_at_wib createdAt updatedAt auto_print_state auto_print_paper_type auto_print_current_copy auto_print_copies_remaining auto_print_printer_status auto_print_error qr_released qr_released_by'
         )
         .sort({ createdAt: 1 })
         .lean(),
 
-      // 2. Sesi BARU MULAI BERFOTO (sudah lunas/voucher/gratis, tapi foto cetak belum masuk -> Notif "SIAPKAN KERTAS")
+      // 2. Sesi BARU MULAI BERFOTO (termasuk Midtrans QRIS lunas otomatis, Cash/QRIS ACC, Voucher, Gratis -> Notif "SIAPKAN KERTAS")
       Transaction.find({
         status: 'lunas',
         print_status: 0,
@@ -414,13 +471,13 @@ exports.getPrintQueue = async (req, res) => {
         ],
       })
         .select(
-          'order_id package_name frame_info event_name payment_method voucher_code voucher_codes voucher_count print_qty created_at_wib createdAt'
+          'order_id package_name frame_info event_name payment_method payment_channel midtrans_environment voucher_code voucher_codes voucher_count print_qty created_at_wib createdAt'
         )
         .sort({ createdAt: -1 })
         .limit(8)
         .lean(),
 
-      // 3. Pantauan Upload Galeri QR di balik layar (termasuk order yang sudah selesai cetak tapi background upload masih jalan/tertunda)
+      // 3. Pantauan Upload Galeri QR di balik layar
       Transaction.find({
         status: 'lunas',
         createdAt: { $gte: uploadMonitorCutoff },
@@ -446,7 +503,7 @@ exports.getPrintQueue = async (req, res) => {
     const frameOrderMap = new Map(allFrames.map((f) => [`${f.type}_${f.original_id}`, f.order]));
     const printSettings = serializePrintSettings(setting, false);
 
-    // Fail-safe Mode Skip Cetak Otomatis: otomatis lepas QR & lewati job tertahan jika ada order baru masuk
+    // Fail-safe Mode Skip Cetak Otomatis
     if (printSettings.skip_auto_print_mode && rows.length > 0) {
       const stuckRows = rows.filter(
         (r) => !r.qr_released || ['queued', 'claimed', 'waiting_paper'].includes(r.auto_print_state)
@@ -513,6 +570,9 @@ exports.getPrintQueue = async (req, res) => {
           paper_label: isStrip ? 'KERTAS 4R STRIP (GLOSSY)' : 'KERTAS A4 NEWSPAPER (PLAIN)',
           package_name: item.package_name,
           frame_info: frameLabel,
+          payment_method: String(item.payment_method || '').toLowerCase(),
+          payment_channel: String(item.payment_channel || '').toLowerCase(),
+          midtrans_environment: item.midtrans_environment || '',
           voucher_code: item.voucher_code || '',
           voucher_codes: voucherCodes,
           voucher_count: Number(item.voucher_count || voucherCodes.length || 0),
@@ -558,6 +618,8 @@ exports.getPrintQueue = async (req, res) => {
         package_name: p.package_name,
         event_name: p.event_name || '',
         payment_method: String(p.payment_method || '').toLowerCase(),
+        payment_channel: String(p.payment_channel || '').toLowerCase(),
+        midtrans_environment: p.midtrans_environment || '',
         is_strip: isStrip,
         paper_type: isStrip ? 'strip' : 'news',
         paper_label: isStrip ? 'KERTAS 4R STRIP (GLOSSY)' : 'KERTAS A4 NEWSPAPER (PLAIN)',
@@ -572,7 +634,7 @@ exports.getPrintQueue = async (req, res) => {
       };
     });
 
-    // Format daftar pantauan Upload Background QR (prioritaskan yg masih uploading/stalled + maksimal 4 selesai terbaru)
+    // Format daftar pantauan Upload Background QR
     const uploadingOnly = [];
     const recentDone = [];
     for (const u of uploadRows) {
@@ -597,7 +659,6 @@ exports.getPrintQueue = async (req, res) => {
     }
     const uploadMonitors = [...uploadingOnly, ...recentDone];
 
-    // Cari job prioritas tertinggi untuk banner alarm di atas dashboard operator
     const activeJob =
       formatted.find((j) => j.auto_print_state === 'waiting_paper') ||
       formatted.find((j) => j.auto_print_state === 'error') ||
@@ -623,7 +684,7 @@ exports.getPrintQueue = async (req, res) => {
   }
 };
 
-// Tandai selesai per cetakan (step_index 0-based / step_number 1-based) atau selesaikan semua sekaligus
+// Tandai selesai per cetakan atau selesaikan semua sekaligus
 exports.markPrinted = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -672,7 +733,6 @@ exports.markPrinted = async (req, res) => {
     trx.auto_print_copies_remaining = Math.max(0, printQty - printedCount);
     trx.markModified('printed_steps');
 
-    // Jika operator sudah mulai menandai cetak manual, pastikan QR pelanggan juga ikut terbuka
     if (printedCount > 0 && !trx.qr_released) {
       trx.qr_released = true;
       trx.qr_released_by = 'operator_bypass';
@@ -783,7 +843,6 @@ exports.updatePrintSettings = async (req, res) => {
 
     await setting.save();
 
-    // Jika operator menonaktifkan Auto-Print & Tahan QR bersamaan, langsung rilis antrean QR yang sedang tertahan
     if (!setting.auto_print_enabled && !setting.auto_print_wait_qr) {
       await releasePendingAutoPrintJobs('SKIPPED_AUTO_MODE');
     }
@@ -967,7 +1026,6 @@ exports.skipAllPrintJobs = async (req, res) => {
 // API KHUSUS SKRIP PYTHON PRINT BRIDGE LOKAL (/operator/api/bridge/*)
 // =========================================================================
 
-// 1. GET /operator/api/bridge/config -> Python mengambil 3 mode & setting margin/gap borderless terbaru
 exports.bridgeGetConfig = async (req, res) => {
   try {
     const setting = req.bridgeSetting || (await Setting.getGlobal());
@@ -980,7 +1038,6 @@ exports.bridgeGetConfig = async (req, res) => {
   }
 };
 
-// 2. POST /operator/api/bridge/heartbeat -> Python lapor status hidup & kondisi Epson L1100
 exports.bridgeHeartbeat = async (req, res) => {
   try {
     const setting = req.bridgeSetting || (await Setting.getGlobal());
@@ -1003,14 +1060,12 @@ exports.bridgeHeartbeat = async (req, res) => {
   }
 };
 
-// 3. POST /operator/api/bridge/claim-next -> Klaim atomik 1 job antrean FIFO sesuai mode aktif
 exports.bridgeClaimNext = async (req, res) => {
   try {
     const setting = req.bridgeSetting || (await Setting.getGlobal());
     const bridgeId = String(req.body.bridge_id || req.body.host || 'python-epson-l1100').trim().slice(0, 80);
     const now = new Date();
 
-    // Update heartbeat otomatis setiap kali polling agar status selalu live
     setting.print_bridge_last_seen_at = now;
     if (!['printing', 'paper_out'].includes(setting.print_bridge_status)) {
       setting.print_bridge_status = 'online';
@@ -1029,7 +1084,6 @@ exports.bridgeClaimNext = async (req, res) => {
       });
     }
 
-    // Pemulihan otomatis: jika ada job macet di status 'claimed' > 90 detik, kembalikan ke 'queued'
     const staleCutoff = new Date(Date.now() - STALE_CLAIM_MS);
     await Transaction.updateMany(
       {
@@ -1048,7 +1102,6 @@ exports.bridgeClaimNext = async (req, res) => {
       }
     );
 
-    // Filter tipe kertas sesuai 3 mode operasi: strip | news | both
     const query = {
       status: 'lunas',
       print_status: 0,
@@ -1135,7 +1188,6 @@ exports.bridgeClaimNext = async (req, res) => {
   }
 };
 
-// 4. POST /operator/api/bridge/job-status -> Python melapor waiting_paper / printing / copy_done / completed / error
 exports.bridgeUpdateJobStatus = async (req, res) => {
   try {
     const setting = req.bridgeSetting || (await Setting.getGlobal());
@@ -1177,7 +1229,6 @@ exports.bridgeUpdateJobStatus = async (req, res) => {
       if (!trx.auto_print_started_at) trx.auto_print_started_at = now;
       trx.auto_print_current_copy = currentCopy > 0 ? currentCopy : Math.max(1, trx.printed_count + 1);
 
-      // KUNCI UTAMA: Begitu printer terkonfirmasi aktif mencetak -> RILIS QR di tablet!
       if (!trx.qr_released) {
         trx.qr_released = true;
         trx.qr_released_by = 'printer';
@@ -1188,7 +1239,6 @@ exports.bridgeUpdateJobStatus = async (req, res) => {
       setting.print_bridge_status = 'printing';
       setting.print_bridge_message = `Sedang mencetak ${orderId} (lembar ${trx.auto_print_current_copy}/${printQty})`;
     } else if (state === 'copy_done') {
-      // Tandai 1 lembar selesai dicetak pada printed_steps
       const nextIdx = steps.findIndex((done) => !done);
       if (nextIdx >= 0) {
         steps[nextIdx] = true;

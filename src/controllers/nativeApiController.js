@@ -16,7 +16,12 @@ const {
   getSessionAuthPool,
   uploadBufferToImageKit,
 } = require('../services/mediaService');
-const { createSnapTransaction, checkMidtransStatus } = require('../services/midtransService');
+const {
+  createQrisCharge,
+  checkMidtransStatusDetail,
+  cancelMidtransTransaction,
+  verifyMidtransWebhookSignature,
+} = require('../services/midtransService');
 const {
   getActiveEvent,
   resolveEffectiveConfig,
@@ -117,7 +122,6 @@ function formatAllowedPackageLabel(allowedPkg) {
   return 'Strip 4R & Newspaper A4';
 }
 
-// Ekstrak 1 atau banyak kode voucher dari req.body (mendukung array codes/voucher_codes maupun string tunggal/dipisah koma)
 function extractVoucherCodes(body = {}) {
   const out = [];
   const pushItem = (val) => {
@@ -148,7 +152,6 @@ function extractVoucherCodes(body = {}) {
   return out;
 }
 
-// Validasi terpusat untuk 1 maupun banyak kode voucher sekaligus dalam 1 sesi
 async function validateVoucherBatch({
   codes,
   rawPkgInput,
@@ -170,7 +173,6 @@ async function validateVoucherBatch({
     };
   }
 
-  // Deteksi kode duplikat di input yang sama (mencegah double-scan QR)
   const seen = new Set();
   for (const c of codes) {
     if (seen.has(c)) {
@@ -292,7 +294,6 @@ async function validateVoucherBatch({
     });
   }
 
-  // Jaga batas keras array printer agar aman (maks 100 lembar)
   totalQtyStrip = Math.min(HARD_MAX_PRINT_QTY, Math.max(MIN_PRINT_QTY, totalQtyStrip));
   totalQtyNews = Math.min(HARD_MAX_PRINT_QTY, Math.max(MIN_PRINT_QTY, totalQtyNews));
 
@@ -316,7 +317,6 @@ function inferMediaType(explicitType, filename) {
   const cleanType = String(explicitType || '').toLowerCase().trim();
   const lowerName = String(filename || '').toLowerCase();
 
-  // Pastikan file pose HD tidak pernah tersimpan sebagai 'photo' jika pola namanya jelas 'raw'
   if (/(^|[\/_\-])(final_raw_|raw[\-_])/.test(lowerName)) return 'raw';
   if (VALID_MEDIA_TYPES.has(cleanType)) return cleanType;
   if (lowerName.endsWith('.mp4') || /(^|[\/_\-])(final_video_|live[\-_])/.test(lowerName)) return 'video';
@@ -489,7 +489,31 @@ async function rollbackClaimedVouchers(claimedDocs, orderId) {
   }
 }
 
-// 1. GET /wp-json/photobooth/v1/config (Terintegrasi Event Mode CMS, 3 Mode Akses, Multi-Voucher, & Scanner QR)
+// Kembalikan kuota voucher jika transaksi pending dibatalkan / kedaluwarsa (idempoten)
+async function rollbackOrderVouchers(trx) {
+  if (!trx || !trx.order_id) return;
+  const codes =
+    Array.isArray(trx.voucher_codes) && trx.voucher_codes.length > 0
+      ? trx.voucher_codes
+      : trx.voucher_code
+        ? String(trx.voucher_code).split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)
+        : [];
+  if (codes.length === 0) return;
+
+  await Voucher.updateMany(
+    {
+      code: { $in: codes },
+      usage_count: { $gt: 0 },
+      $or: [{ used_order_ids: trx.order_id }, { used_order_id: trx.order_id }],
+    },
+    {
+      $inc: { usage_count: -1 },
+      $pull: { used_order_ids: trx.order_id },
+    }
+  ).catch(() => {});
+}
+
+// 1. GET /wp-json/photobooth/v1/config (Terintegrasi 3 Mode Pembayaran, Event CMS, & Multi-Voucher)
 exports.getConfig = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -498,6 +522,9 @@ exports.getConfig = async (req, res) => {
     const effective = resolveEffectiveConfig(setting, activeEvent);
     const isFreeMode = effective.isFreeMode;
     const isVoucherOnlyMode = Boolean(effective.isVoucherOnlyMode);
+    const paymentMode = effective.paymentMode || 'manual_qris_cash';
+    const usesMidtrans =
+      !isFreeMode && !isVoucherOnlyMode && paymentMode !== 'manual_qris_cash';
 
     const sessionPool = await imagekit.getSessionAccountPool(setting);
     const activeStorage = sessionPool[0] || imagekit.getPrimaryAccount();
@@ -517,9 +544,12 @@ exports.getConfig = async (req, res) => {
         addon_strip_price: isFreeMode ? 0 : effective.prices.addon_strip,
         addon_news_price: isFreeMode ? 0 : effective.prices.addon_news,
         payment: {
-          environment: setting.environment,
-          client_key: setting.midtrans_client_key,
-          use_midtrans: isFreeMode || isVoucherOnlyMode ? 'no' : setting.use_midtrans,
+          environment: effective.midtransEnvironment,
+          payment_mode: paymentMode,
+          payment_expiry_minutes: effective.paymentExpiryMinutes,
+          midtrans_ready: effective.midtransReady,
+          client_key: '',
+          use_midtrans: usesMidtrans ? 'yes' : 'no',
           access_mode: effective.accessMode,
           free_mode: isFreeMode,
           voucher_only_mode: isVoucherOnlyMode,
@@ -556,7 +586,6 @@ exports.getConfig = async (req, res) => {
           failover_enabled: sessionPool.length > 1,
           pool_count: sessionPool.length,
         },
-        // Payload lengkap Event Mode CMS untuk HomeScreen, Moodboard Tablet, Filter Paket, & Mode Voucher
         event: effective.eventPayload,
       },
     });
@@ -565,7 +594,7 @@ exports.getConfig = async (req, res) => {
   }
 };
 
-// 2. GET /wp-json/photobooth/v1/frames (Terfilter Otomatis oleh Event Aktif & Dinamis 2–3 Kotak Newspaper)
+// 2. GET /wp-json/photobooth/v1/frames (Terfilter Event Aktif & Dinamis 2–3 Kotak Newspaper)
 exports.getFrames = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -634,7 +663,6 @@ exports.getFrames = async (req, res) => {
 };
 
 // 3. POST /wp-json/photobooth/v1/voucher/validate
-//    Mendukung 1 kode (`code`) maupun Multi-Voucher (`codes: ["A", "B", "C"]`)
 exports.validateVoucher = async (req, res) => {
   try {
     const codes = extractVoucherCodes(req.body);
@@ -655,7 +683,6 @@ exports.validateVoucher = async (req, res) => {
       });
     }
 
-    // Jika Mode Gratis tanpa voucher aktif, langsung lolos tanpa memakai kuota voucher
     if (effective.isFreeMode) {
       const targetPkg = isAutoPkg
         ? (effective.allowedPackages === 'news' ? 'news' : 'strip')
@@ -737,8 +764,6 @@ exports.validateVoucher = async (req, res) => {
     const unitPrice = isNews ? effective.prices.news : effective.prices.strip;
     const voucherPkgSheets = isNews ? totalQtyNews : totalQtyStrip;
 
-    // Di mode Wajib Voucher: qty dikunci sesuai akumulasi semua voucher & total bayar Rp 0.
-    // Di mode Berbayar + Voucher: qty bebas, akumulasi voucher memotong sesuai jatah / nominalnya.
     const requestedQty = isVoucherOnly
       ? voucherPkgSheets
       : resolveRequestedPrintQty(req.body, resolvedPkg, Math.max(1, voucherPkgSheets), HARD_MAX_PRINT_QTY);
@@ -753,7 +778,6 @@ exports.validateVoucher = async (req, res) => {
       finalPrice = 0;
       isFree = true;
     } else {
-      // Validasi nominal untuk voucher tipe discount pada paket spesifik
       if (!isAutoPkg) {
         for (const v of orderedVouchers) {
           if (v.type === 'discount') {
@@ -844,7 +868,10 @@ exports.validateVoucher = async (req, res) => {
 };
 
 // 4. POST /wp-json/photobooth/v1/transaction/create
-//    Mendukung klaim Multi-Voucher atomik (rollback otomatis jika salah satu gagal)
+//    Mendukung 3 Mode Pembayaran:
+//    - manual_qris_cash: QRIS image + Cash -> ACC Operator
+//    - midtrans_qris: Midtrans Core API QRIS (5 menit, tanpa ACC Operator)
+//    - midtrans_qris_cash: Hybrid (pilihan `payment_channel`: 'cash' -> ACC Operator, 'midtrans_qris' -> auto Midtrans)
 exports.createTransaction = async (req, res) => {
   let claimedDocs = [];
   let orderId = '';
@@ -857,6 +884,7 @@ exports.createTransaction = async (req, res) => {
     const isVoucherOnlyMode = Boolean(effective.isVoucherOnlyMode);
 
     const rawPkg = String(req.body.package || 'strip').toLowerCase().trim();
+    const requestedChannel = String(req.body.payment_channel || '').toLowerCase().trim();
     const voucherCodes = extractVoucherCodes(req.body);
 
     const isAddon = parseBoolFlag(req.body.is_addon);
@@ -904,7 +932,6 @@ exports.createTransaction = async (req, res) => {
 
     let printQty = resolveRequestedPrintQty(req.body, packageType, 1, effective.maxPrintQty);
 
-    // Khusus Mode Wajib E-Voucher: sesi utama wajib memegang minimal 1 kode voucher & qty dikunci sesuai total akumulasi voucher
     if (isVoucherOnlyMode && !isAddon && voucherCodes.length === 0) {
       return res.status(400).json({
         success: false,
@@ -958,7 +985,6 @@ exports.createTransaction = async (req, res) => {
       const totalVoucherSheets = isNews ? batch.totalQtyNews : batch.totalQtyStrip;
 
       if (isVoucherOnlyMode) {
-        // KUNCI QTY SESUAI TOTAL AKUMULASI SEMUA VOUCHER DI SESI INI
         printQty = totalVoucherSheets;
         originalSubtotal = unitPrice * printQty;
         discountAmount = originalSubtotal;
@@ -966,7 +992,6 @@ exports.createTransaction = async (req, res) => {
         isFree = true;
         appliedVoucherType = 'event_voucher';
       } else {
-        // MODE BERBAYAR + VOUCHER: QTY TIDAK DIBATASI (TAMU BISA TAMBAH & BAYAR SELISIH)
         for (const v of batch.orderedVouchers) {
           if (v.type === 'discount') {
             const elig = isNews ? v.amount_news : v.amount_strip;
@@ -1002,7 +1027,6 @@ exports.createTransaction = async (req, res) => {
           ? `${chosenPackageLabel} (${usedQtyLabel} • ${batch.orderedVouchers.length} Voucher)`
           : `${chosenPackageLabel} (${usedQtyLabel})`;
 
-      // Klaim seluruh voucher secara atomik; jika 1 gagal, rollback semua yang sudah diklaim
       for (const v of batch.orderedVouchers) {
         const claimed = await Voucher.findOneAndUpdate(
           {
@@ -1039,6 +1063,10 @@ exports.createTransaction = async (req, res) => {
     const initialStatus = isFree ? 'lunas' : 'pending';
     const stripCount = packageType === 'news' ? printQty : printQty * 2;
     const joinedVoucherCode = claimedCodeList.join(', ');
+    const qtyDisplayText =
+      packageType === 'news'
+        ? `${printQty} lembar koran`
+        : `${stripCount} strip (${printQty} lembar 4R)`;
 
     const labelParts = [packageType];
     if (isAddon) labelParts.push('(CETAK ULANG)');
@@ -1061,11 +1089,84 @@ exports.createTransaction = async (req, res) => {
     }
     const dbPackageName = labelParts.join(' ');
 
-    const paymentMethod = isFreeMode
-      ? getSafeFreePaymentMethod()
-      : isFree
-        ? 'voucher'
-        : 'qris';
+    // Tentukan channel & alur pembayaran aktif
+    const activePaymentMode = effective.paymentMode || 'manual_qris_cash';
+    const expiryMinutes = effective.paymentExpiryMinutes || 5;
+
+    let resolvedPaymentMode = activePaymentMode;
+    let resolvedPaymentChannel = 'manual_qris';
+    let requiresOperatorApproval = true;
+    let paymentMethod = 'qris';
+
+    let midtransEnv = '';
+    let midtransTxId = '';
+    let midtransQrString = '';
+    let midtransQrUrl = '';
+    let midtransRawStatus = '';
+    let paymentExpiresAt = null;
+    let expirySeconds = expiryMinutes * 60;
+
+    if (isFree) {
+      resolvedPaymentMode = isFreeMode ? 'free' : 'voucher';
+      resolvedPaymentChannel = isFreeMode ? 'gratis' : 'voucher';
+      requiresOperatorApproval = false;
+      paymentMethod = isFreeMode ? getSafeFreePaymentMethod() : 'voucher';
+    } else if (activePaymentMode === 'manual_qris_cash') {
+      resolvedPaymentChannel = requestedChannel === 'cash' ? 'cash' : 'manual_qris';
+      requiresOperatorApproval = true;
+      paymentMethod = resolvedPaymentChannel === 'cash' ? 'cash' : 'qris';
+    } else if (activePaymentMode === 'midtrans_qris') {
+      resolvedPaymentChannel = 'midtrans_qris';
+      requiresOperatorApproval = false;
+      paymentMethod = 'midtrans_qris';
+    } else if (activePaymentMode === 'midtrans_qris_cash') {
+      if (requestedChannel === 'cash') {
+        resolvedPaymentChannel = 'cash';
+        requiresOperatorApproval = true;
+        paymentMethod = 'cash';
+      } else {
+        resolvedPaymentChannel = 'midtrans_qris';
+        requiresOperatorApproval = false;
+        paymentMethod = 'midtrans_qris';
+      }
+    }
+
+    // Jika channel adalah Midtrans QRIS -> Charge langsung via Midtrans Core API (5 menit)
+    if (!isFree && resolvedPaymentChannel === 'midtrans_qris') {
+      const creds = setting.getMidtransCredentials(effective.midtransEnvironment);
+      if (!creds.hasServerKey) {
+        if (claimedDocs.length > 0) {
+          await rollbackClaimedVouchers(claimedDocs, orderId);
+          claimedDocs = [];
+        }
+        return res.status(400).json({
+          success: false,
+          message: `Server Key Midtrans (${creds.environment === 'production' ? 'Production' : 'Sandbox'}) belum diisi di Admin Panel > Pembayaran.`,
+        });
+      }
+
+      const itemName = `${chosenPackageLabel}${isAddon ? ' Cetak Ulang' : ''} (${
+        packageType === 'news' ? `${printQty}x` : `${stripCount} Strip`
+      })`;
+
+      const chargeRes = await createQrisCharge({
+        serverKey: creds.serverKey,
+        environment: creds.environment,
+        orderId,
+        amount: finalPrice,
+        packageType,
+        itemName,
+        expiryMinutes,
+      });
+
+      midtransEnv = creds.environment;
+      midtransTxId = chargeRes.transaction_id;
+      midtransQrString = chargeRes.qr_string;
+      midtransQrUrl = chargeRes.qr_url;
+      midtransRawStatus = chargeRes.transaction_status;
+      paymentExpiresAt = chargeRes.expires_at;
+      expirySeconds = chargeRes.expiry_seconds;
+    }
 
     await Transaction.create({
       order_id: orderId,
@@ -1085,6 +1186,15 @@ exports.createTransaction = async (req, res) => {
       amount: finalPrice,
       status: initialStatus,
       payment_method: paymentMethod,
+      payment_mode: resolvedPaymentMode,
+      payment_channel: resolvedPaymentChannel,
+      requires_operator_approval: requiresOperatorApproval,
+      midtrans_environment: midtransEnv,
+      midtrans_transaction_id: midtransTxId,
+      midtrans_qr_string: midtransQrString,
+      midtrans_qr_url: midtransQrUrl,
+      midtrans_status: midtransRawStatus,
+      payment_expires_at: paymentExpiresAt,
       media_upload_status: 'pending',
       media_upload_updated_at: new Date(),
       expected_media_count: 0,
@@ -1097,58 +1207,31 @@ exports.createTransaction = async (req, res) => {
       created_at_wib: clientSqlDatetime,
     });
 
-    if (!isFree && setting.use_midtrans === 'yes' && setting.midtrans_server_key) {
-      const token = await createSnapTransaction({
-        serverKey: setting.midtrans_server_key,
-        environment: setting.environment,
-        orderId,
-        amount: finalPrice,
-        packageType,
-        itemName: `${chosenPackageLabel}${isAddon ? ' Cetak Ulang' : ''} (${packageType === 'news' ? `${printQty}x` : `${stripCount} Strip`})`,
-      });
-
-      return res.json({
-        success: true,
-        data: {
-          is_manual: false,
-          free_mode: false,
-          voucher_only_mode: isVoucherOnlyMode,
-          token,
-          order_id: orderId,
-          parent_order_id: parentOrderId,
-          is_addon: isAddon,
-          package: packageType,
-          qty: printQty,
-          print_qty: printQty,
-          strip_count: stripCount,
-          unit_price: unitPrice,
-          voucher_code: voucherApplied ? joinedVoucherCode : '',
-          voucher_codes: voucherApplied ? claimedCodeList : [],
-          voucher_count: voucherApplied ? claimedCodeList.length : 0,
-          voucher_type: appliedVoucherType,
-          original_price: originalSubtotal,
-          discount: discountAmount,
-          final_price: finalPrice,
-          price: finalPrice,
-          is_free: false,
-          status: initialStatus,
-          message: 'Silakan selesaikan pembayaran melalui Midtrans.',
-        },
-      });
-    }
-
-    const qtyDisplayText =
-      packageType === 'news'
-        ? `${printQty} lembar koran`
-        : `${stripCount} strip (${printQty} lembar 4R)`;
+    const isMidtransQris = !isFree && resolvedPaymentChannel === 'midtrans_qris';
+    const isCashWaitingAcc = !isFree && resolvedPaymentChannel === 'cash';
 
     return res.json({
       success: true,
       data: {
-        is_manual: true,
+        is_manual: !isMidtransQris,
+        is_midtrans_qris: isMidtransQris,
+        payment_mode: resolvedPaymentMode,
+        payment_channel: resolvedPaymentChannel,
+        requires_operator_approval: requiresOperatorApproval,
+        midtrans_environment: midtransEnv,
+        qr_string: midtransQrString,
+        qr_url: midtransQrUrl,
+        qris_url: isFree
+          ? ''
+          : isMidtransQris
+            ? midtransQrUrl
+            : isCashWaitingAcc
+              ? ''
+              : effective.qrisUrl,
+        expires_at: paymentExpiresAt ? paymentExpiresAt.toISOString() : null,
+        expiry_seconds: isMidtransQris ? expirySeconds : 0,
         free_mode: isFreeMode,
         voucher_only_mode: isVoucherOnlyMode,
-        qris_url: isFreeMode ? '' : effective.qrisUrl,
         order_id: orderId,
         parent_order_id: parentOrderId,
         is_addon: isAddon,
@@ -1171,9 +1254,13 @@ exports.createTransaction = async (req, res) => {
           ? `Mode Gratis aktif (${qtyDisplayText})! Silakan langsung masuk ke sesi foto.`
           : isFree
             ? `${claimedCodeList.length > 1 ? `${claimedCodeList.length} E-Voucher` : 'E-Voucher'} berhasil diklaim (${qtyDisplayText}). Langsung masuk ke sesi foto!`
-            : voucherApplied
-              ? `Potongan Rp ${discountAmount.toLocaleString('id-ID')} diterapkan. Total bayar (${qtyDisplayText}): Rp ${finalPrice.toLocaleString('id-ID')}`
-              : `Silakan selesaikan pembayaran (${qtyDisplayText}) melalui kasir/QRIS.`,
+            : isMidtransQris
+              ? `Silakan scan QRIS dalam ${expiryMinutes} menit. Pembayaran otomatis terverifikasi!`
+              : isCashWaitingAcc
+                ? `Silakan lakukan pembayaran tunai Rp ${finalPrice.toLocaleString('id-ID')} ke kasir/operator.`
+                : voucherApplied
+                  ? `Potongan Rp ${discountAmount.toLocaleString('id-ID')} diterapkan. Total bayar (${qtyDisplayText}): Rp ${finalPrice.toLocaleString('id-ID')}`
+                  : `Silakan selesaikan pembayaran (${qtyDisplayText}) melalui kasir/QRIS.`,
       },
     });
   } catch (err) {
@@ -1185,6 +1272,7 @@ exports.createTransaction = async (req, res) => {
 };
 
 // 5. GET /wp-json/photobooth/v1/transaction/check?order_id=...
+//    Cek status real-time + auto-expire 5 menit ke Midtrans jika waktu habis
 exports.checkPayment = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -1200,27 +1288,350 @@ exports.checkPayment = async (req, res) => {
 
     const st = String(trx.status || '').toLowerCase();
     if (['lunas', 'success', 'settlement', 'capture'].includes(st)) {
-      return res.json({ success: true, data: { status: 'lunas', print_qty: trx.print_qty || 1 } });
+      return res.json({
+        success: true,
+        data: {
+          status: 'lunas',
+          print_qty: trx.print_qty || 1,
+          payment_channel: trx.payment_channel || 'manual_qris',
+        },
+      });
     }
     if (['cancelled', 'cancel', 'failed'].includes(st)) {
-      return res.json({ success: true, data: { status: 'cancelled' } });
+      return res.json({
+        success: true,
+        data: {
+          status: 'cancelled',
+          cancelled_by: trx.cancelled_by || '',
+          remaining_sec: 0,
+        },
+      });
     }
 
-    const setting = await Setting.getGlobal();
-    if (setting.use_midtrans === 'yes' && setting.midtrans_server_key) {
-      const liveStatus = await checkMidtransStatus({
-        serverKey: setting.midtrans_server_key,
-        environment: setting.environment,
-        orderId,
-      });
-      if (liveStatus === 'lunas' || liveStatus === 'cancelled') {
-        trx.status = liveStatus;
-        await trx.save();
-        return res.json({ success: true, data: { status: liveStatus, print_qty: trx.print_qty || 1 } });
+    const expiresMs = trx.payment_expires_at ? new Date(trx.payment_expires_at).getTime() : 0;
+    const remainingSec = expiresMs > 0 ? Math.max(0, Math.floor((expiresMs - Date.now()) / 1000)) : null;
+    const isExpiredLocally = expiresMs > 0 && Date.now() >= expiresMs;
+
+    if (trx.payment_channel === 'midtrans_qris') {
+      const setting = await Setting.getGlobal();
+      const envToUse = trx.midtrans_environment || setting.environment || 'sandbox';
+      const creds = setting.getMidtransCredentials(envToUse);
+
+      if (creds.hasServerKey) {
+        const live = await checkMidtransStatusDetail({
+          serverKey: creds.serverKey,
+          environment: creds.environment,
+          orderId,
+        });
+
+        if (live.status === 'lunas') {
+          await Transaction.updateOne(
+            { _id: trx._id, status: 'pending' },
+            {
+              $set: {
+                status: 'lunas',
+                midtrans_status: live.rawStatus || 'settlement',
+                midtrans_transaction_id: live.transactionId || trx.midtrans_transaction_id,
+              },
+            }
+          );
+          return res.json({
+            success: true,
+            data: {
+              status: 'lunas',
+              print_qty: trx.print_qty || 1,
+              payment_channel: 'midtrans_qris',
+            },
+          });
+        }
+
+        if (live.status === 'cancelled' || isExpiredLocally) {
+          let cancelBy = live.rawStatus === 'expire' || isExpiredLocally ? 'expired' : 'midtrans';
+
+          // Jika habis 5 menit di server kita tapi Midtrans masih pending, langsung kirim cancel ke Midtrans
+          if (live.status === 'pending' && isExpiredLocally) {
+            const cRes = await cancelMidtransTransaction({
+              serverKey: creds.serverKey,
+              environment: creds.environment,
+              orderId,
+            });
+            if (cRes.alreadySettled) {
+              await Transaction.updateOne(
+                { _id: trx._id, status: 'pending' },
+                { $set: { status: 'lunas', midtrans_status: 'settlement' } }
+              );
+              return res.json({
+                success: true,
+                data: {
+                  status: 'lunas',
+                  print_qty: trx.print_qty || 1,
+                  payment_channel: 'midtrans_qris',
+                },
+              });
+            }
+          }
+
+          const updated = await Transaction.findOneAndUpdate(
+            { _id: trx._id, status: 'pending' },
+            {
+              $set: {
+                status: 'cancelled',
+                cancelled_by: cancelBy,
+                cancelled_at: new Date(),
+                midtrans_status: live.rawStatus || 'expire',
+              },
+            },
+            { new: true }
+          );
+          if (updated) {
+            await rollbackOrderVouchers(updated);
+          }
+
+          return res.json({
+            success: true,
+            data: {
+              status: 'cancelled',
+              cancelled_by: cancelBy,
+              remaining_sec: 0,
+            },
+          });
+        }
+      } else if (isExpiredLocally) {
+        const updated = await Transaction.findOneAndUpdate(
+          { _id: trx._id, status: 'pending' },
+          {
+            $set: {
+              status: 'cancelled',
+              cancelled_by: 'expired',
+              cancelled_at: new Date(),
+              midtrans_status: 'expire',
+            },
+          },
+          { new: true }
+        );
+        if (updated) await rollbackOrderVouchers(updated);
+
+        return res.json({
+          success: true,
+          data: { status: 'cancelled', cancelled_by: 'expired', remaining_sec: 0 },
+        });
       }
     }
 
-    return res.json({ success: true, data: { status: 'pending' } });
+    return res.json({
+      success: true,
+      data: {
+        status: 'pending',
+        payment_channel: trx.payment_channel || 'manual_qris',
+        requires_operator_approval: Boolean(trx.requires_operator_approval),
+        remaining_sec: remainingSec,
+        expires_at: trx.payment_expires_at ? new Date(trx.payment_expires_at).toISOString() : null,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 5B. POST /wp-json/photobooth/v1/transaction/cancel
+//     Batalkan transaksi ketika user batal foto / ganti bingkai / waktu 5 menit habis
+exports.cancelTransaction = async (req, res) => {
+  try {
+    const orderId = String(req.body.order_id || '').trim();
+    const rawReason = String(req.body.reason || 'user').toLowerCase().trim();
+    const cancelBy = rawReason === 'expired' ? 'expired' : 'user';
+
+    if (!orderId) {
+      return res.status(400).json({ success: false, message: 'order_id wajib diisi.' });
+    }
+
+    const trx = await Transaction.findOne({ order_id: orderId });
+    if (!trx) {
+      return res.json({
+        success: true,
+        data: { order_id: orderId, status: 'cancelled', already_cancelled: true },
+      });
+    }
+
+    if (trx.status === 'lunas') {
+      return res.json({
+        success: true,
+        data: {
+          order_id: orderId,
+          status: 'lunas',
+          already_paid: true,
+          print_qty: trx.print_qty || 1,
+          message: 'Pembayaran sudah berhasil diterima.',
+        },
+      });
+    }
+
+    if (trx.status === 'cancelled') {
+      return res.json({
+        success: true,
+        data: {
+          order_id: orderId,
+          status: 'cancelled',
+          cancelled_by: trx.cancelled_by || cancelBy,
+          already_cancelled: true,
+        },
+      });
+    }
+
+    let finalMidtransStatus = cancelBy === 'expired' ? 'expire' : 'cancel';
+
+    if (trx.payment_channel === 'midtrans_qris') {
+      const setting = await Setting.getGlobal();
+      const envToUse = trx.midtrans_environment || setting.environment || 'sandbox';
+      const creds = setting.getMidtransCredentials(envToUse);
+
+      if (creds.hasServerKey) {
+        const cancelRes = await cancelMidtransTransaction({
+          serverKey: creds.serverKey,
+          environment: creds.environment,
+          orderId,
+        });
+
+        // Lindungi jika ternyata tamu baru saja menyelesaikan scan QRIS tepat sebelum tombol Batal ditekan
+        if (cancelRes.alreadySettled) {
+          await Transaction.updateOne(
+            { _id: trx._id, status: 'pending' },
+            { $set: { status: 'lunas', midtrans_status: cancelRes.rawStatus || 'settlement' } }
+          );
+          return res.json({
+            success: true,
+            data: {
+              order_id: orderId,
+              status: 'lunas',
+              already_paid: true,
+              print_qty: trx.print_qty || 1,
+              message: 'Pembayaran QRIS Anda sudah masuk dan berhasil diverifikasi!',
+            },
+          });
+        }
+
+        if (cancelRes.rawStatus) {
+          finalMidtransStatus = cancelRes.rawStatus;
+        }
+      }
+    }
+
+    const updated = await Transaction.findOneAndUpdate(
+      { _id: trx._id, status: 'pending' },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelled_by: cancelBy,
+          cancelled_at: new Date(),
+          midtrans_status: trx.payment_channel === 'midtrans_qris' ? finalMidtransStatus : '',
+        },
+      },
+      { new: true }
+    );
+
+    if (updated) {
+      await rollbackOrderVouchers(updated);
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        order_id: orderId,
+        status: 'cancelled',
+        cancelled_by: cancelBy,
+        message:
+          cancelBy === 'expired'
+            ? 'Waktu pembayaran 5 menit telah habis. Transaksi dibatalkan.'
+            : 'Transaksi berhasil dibatalkan.',
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// 5C. POST /wp-json/photobooth/v1/midtrans/webhook
+//     Webhook Notifikasi Real-Time dari Server Midtrans (Verifikasi SHA-512)
+exports.handleMidtransWebhook = async (req, res) => {
+  try {
+    const body = req.body || {};
+    const orderId = String(body.order_id || '').trim();
+    const statusCode = String(body.status_code || '').trim();
+    const grossAmount = String(body.gross_amount || '').trim();
+    const signatureKey = String(body.signature_key || '').trim();
+    const txStatus = String(body.transaction_status || '').toLowerCase().trim();
+    const fraudStatus = String(body.fraud_status || '').toLowerCase().trim();
+    const txId = String(body.transaction_id || '').trim();
+
+    if (!orderId || !signatureKey) {
+      return res.status(400).json({ success: false, message: 'Payload webhook tidak lengkap.' });
+    }
+
+    const trx = await Transaction.findOne({ order_id: orderId });
+    if (!trx) {
+      return res.status(200).json({ success: true, ignored: true });
+    }
+
+    const setting = await Setting.getGlobal();
+    const envToUse = trx.midtrans_environment || setting.environment || 'sandbox';
+    const creds = setting.getMidtransCredentials(envToUse);
+
+    const isValidSig = verifyMidtransWebhookSignature({
+      orderId,
+      statusCode,
+      grossAmount,
+      signatureKey,
+      serverKey: creds.serverKey,
+    });
+
+    if (!isValidSig) {
+      return res.status(403).json({ success: false, message: 'Invalid Midtrans signature.' });
+    }
+
+    if (
+      txStatus === 'settlement' ||
+      (txStatus === 'capture' && fraudStatus !== 'challenge')
+    ) {
+      await Transaction.updateOne(
+        { _id: trx._id, status: { $ne: 'lunas' } },
+        {
+          $set: {
+            status: 'lunas',
+            midtrans_status: txStatus,
+            midtrans_transaction_id: txId || trx.midtrans_transaction_id,
+          },
+        }
+      );
+    } else if (['cancel', 'deny', 'expire', 'failure'].includes(txStatus)) {
+      const updated = await Transaction.findOneAndUpdate(
+        { _id: trx._id, status: 'pending' },
+        {
+          $set: {
+            status: 'cancelled',
+            cancelled_by: txStatus === 'expire' ? 'expired' : 'midtrans',
+            cancelled_at: new Date(),
+            midtrans_status: txStatus,
+            midtrans_transaction_id: txId || trx.midtrans_transaction_id,
+          },
+        },
+        { new: true }
+      );
+      if (updated) {
+        await rollbackOrderVouchers(updated);
+      }
+    } else if (txStatus) {
+      await Transaction.updateOne(
+        { _id: trx._id },
+        {
+          $set: {
+            midtrans_status: txStatus,
+            midtrans_transaction_id: txId || trx.midtrans_transaction_id,
+          },
+        }
+      );
+    }
+
+    return res.status(200).json({ success: true });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -1258,7 +1669,7 @@ exports.getImageKitAuth = async (req, res) => {
   }
 };
 
-// 6B. POST /wp-json/photobooth/v1/media/register (Catat URL + fileId + storage_account_id ke MongoDB)
+// 6B. POST /wp-json/photobooth/v1/media/register
 exports.registerUploadedMedia = async (req, res) => {
   try {
     const { filename, url, fileId, type, storage_account_id } = req.body;
@@ -1303,7 +1714,7 @@ exports.registerUploadedMedia = async (req, res) => {
   }
 };
 
-// 6C. POST /wp-json/photobooth/v1/media/upload (Fallback Multipart + Auto-Failover Multi-ImageKit)
+// 6C. POST /wp-json/photobooth/v1/media/upload
 exports.uploadMediaFallback = async (req, res) => {
   try {
     if (!req.file) {
@@ -1346,7 +1757,7 @@ exports.uploadMediaFallback = async (req, res) => {
   }
 };
 
-// 7A. POST /wp-json/photobooth/v1/session/queue-print (PRINT-FIRST: Kirim file cetak duluan ke printer sebelum 5-6 file QR selesai upload)
+// 7A. POST /wp-json/photobooth/v1/session/queue-print
 exports.queuePrintEarly = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -1389,7 +1800,6 @@ exports.queuePrintEarly = async (req, res) => {
     let printFileId = existingPrintAsset?.fileId || directFileId;
     let printStorageAccountId = existingPrintAsset?.storage_account_id || directStorageAccountId || 'primary';
 
-    // Jika aplikasi mengirim print_url langsung tanpa /media/register lebih dulu, simpan otomatis ke MediaAsset
     if (printFilename && directPrintUrl && !existingPrintAsset) {
       if (!directStorageAccountId) {
         const matched = await imagekit.getAccountByUrl(directPrintUrl);
@@ -1431,7 +1841,6 @@ exports.queuePrintEarly = async (req, res) => {
       });
     }
 
-    // Jika ada file awal (misal foto strip utama) yang ikut dikirim bersama queue-print, tautkan sekalian
     const initialAssetDocs = initialFiles.length > 0
       ? await MediaAsset.find({ filename: { $in: initialFiles } }).lean()
       : [];
@@ -1454,7 +1863,6 @@ exports.queuePrintEarly = async (req, res) => {
     const baseUrl = getBaseUrl(req);
     const stableDownloadUrl = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}`;
     const paperType = detectPaperType(pkg || existingOrder?.package_name, frameInfo || existingOrder?.frame_info);
-    // Jaga agar qty multi-voucher yang sudah tersimpan di DB tidak terpotong oleh batas default
     const safeMaxCap = Math.max(effective.maxPrintQty, existingOrder?.print_qty || 1);
     const resolvedQty = resolveRequestedPrintQty(
       req.body,
@@ -1470,7 +1878,6 @@ exports.queuePrintEarly = async (req, res) => {
       Boolean(printUrl)
     );
 
-    // Idempotent guard: jika order sudah terlanjur di-queue / sedang dicetak / selesai cetak, jangan reset antrean
     const alreadyActiveOrDone = Boolean(
       existingOrder &&
       (
@@ -1595,6 +2002,9 @@ exports.queuePrintEarly = async (req, res) => {
         amount: totalAmount,
         status: 'lunas',
         payment_method: isFreeMode ? getSafeFreePaymentMethod() : 'qris',
+        payment_mode: isFreeMode ? 'free' : effective.paymentMode,
+        payment_channel: isFreeMode ? 'gratis' : 'manual_qris',
+        requires_operator_approval: false,
         media_link: stableDownloadUrl,
         all_files: incomingMediaAssets.map((m) => m.filename).join(','),
         media_upload_status: finalUploadStatus,
@@ -1640,7 +2050,7 @@ exports.queuePrintEarly = async (req, res) => {
   }
 };
 
-// 7B. POST /wp-json/photobooth/v1/session/attach-media (BACKGROUND UPLOAD: Susulkan 5-6 file QR tanpa menyentuh status printer; aman untuk retry saat reconnect)
+// 7B. POST /wp-json/photobooth/v1/session/attach-media
 exports.attachSessionMedia = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -1771,7 +2181,7 @@ exports.attachSessionMedia = async (req, res) => {
   }
 };
 
-// 7. POST /wp-json/photobooth/v1/session/finalize (Kompatibel Penuh: Single-Step lama & Print-First baru tanpa double-print)
+// 7. POST /wp-json/photobooth/v1/session/finalize
 exports.finalizeSession = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -1824,7 +2234,6 @@ exports.finalizeSession = async (req, res) => {
 
     const finalGalleryCount = countGalleryAssets(mergedMediaAssets) || mergedMediaAssets.length;
 
-    // Tentukan file sumber cetak (prioritas print_filename, fallback ke asset print/photo)
     const fallbackPrintAsset =
       mergedMediaAssets.find((a) => a.type === 'print' && a.url) ||
       mergedMediaAssets.find((a) => a.type === 'photo' && a.url) ||
@@ -1837,7 +2246,6 @@ exports.finalizeSession = async (req, res) => {
       ? (printAsset.storage_account_id || 'primary')
       : (fallbackPrintAsset?.storage_account_id || 'primary');
 
-    // Jangan timpa order_id MediaAsset milik transaksi induk ketika ini adalah add-on cetak ulang
     if (!isAddon) {
       await MediaAsset.updateMany({ filename: { $in: allLookupNames } }, { $set: { order_id: orderId } });
     } else {
@@ -1872,7 +2280,6 @@ exports.finalizeSession = async (req, res) => {
       Boolean(printUrl)
     );
 
-    // Deteksi apakah order sudah lebih dulu masuk antrean printer via /session/queue-print
     const alreadyQueuedOrPrinted = Boolean(
       existingOrder &&
       (
@@ -1915,7 +2322,6 @@ exports.finalizeSession = async (req, res) => {
         existingOrder.print_status = 0;
         Object.assign(existingOrder, autoPrintFields);
       } else {
-        // Jangan reset status cetak yang sedang jalan/selesai; hanya isi print_url jika belum ada dan belum selesai cetak
         if (existingOrder.print_status === 0 && !existingOrder.print_url && printUrl) {
           existingOrder.print_url = printUrl;
           existingOrder.print_file_id = printFileId;
@@ -1967,6 +2373,9 @@ exports.finalizeSession = async (req, res) => {
         amount: totalAmount,
         status: 'lunas',
         payment_method: isFreeMode ? getSafeFreePaymentMethod() : 'qris',
+        payment_mode: isFreeMode ? 'free' : effective.paymentMode,
+        payment_channel: isFreeMode ? 'gratis' : 'manual_qris',
+        requires_operator_approval: false,
         media_link: masterLink,
         all_files: allFilesStr,
         media_upload_status: 'completed',
@@ -2010,7 +2419,7 @@ exports.finalizeSession = async (req, res) => {
   }
 };
 
-// 8. GET /wp-json/photobooth/v1/session/print-status?order_id=... (Polling layar loading QR tablet)
+// 8. GET /wp-json/photobooth/v1/session/print-status?order_id=...
 exports.getPrintStatus = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -2035,7 +2444,6 @@ exports.getPrintStatus = async (req, res) => {
     const bridgeOnline = isBridgeOnline(setting);
     const skipAutoMode = isSkipAutoPrintMode(setting);
 
-    // Jika operator mengaktifkan Mode Skip Cetak Otomatis saat tablet sedang menunggu, lepas QR seketika di DB
     let currentState = trx.auto_print_state || 'none';
     let currentQrReleasedBy = trx.qr_released_by || '';
     if (
@@ -2102,7 +2510,7 @@ exports.getPrintStatus = async (req, res) => {
   }
 };
 
-// 9. POST /wp-json/photobooth/v1/session/release-qr-timeout (Pengaman batas waktu di tablet)
+// 9. POST /wp-json/photobooth/v1/session/release-qr-timeout
 exports.releaseQrOnTimeout = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();

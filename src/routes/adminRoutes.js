@@ -35,9 +35,10 @@ router.post('/frames/reorder', ctrl.reorderFrames);
 router.get('/frames/export-json', ctrl.exportFramesJson);
 router.post('/frames/import-json', uploadJson.single('import_file'), ctrl.importFramesJson);
 
-// Payment Settings
+// Payment Settings & Midtrans Encrypted Credential Test
 router.get('/payment', ctrl.getPaymentPage);
 router.post('/payment/save', ctrl.savePaymentSettings);
+router.post('/payment/test-midtrans', ctrl.testMidtransConnection);
 
 // Storage / Cadangan API ImageKit.io (Khusus Media Sesi; Frame & QRIS tetap Primary)
 router.get('/storage', ctrl.getStoragePage);

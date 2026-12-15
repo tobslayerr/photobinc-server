@@ -12,6 +12,7 @@ const AVAILABLE_APP_FONTS = [
 ];
 
 const VALID_VOUCHER_SCANNER_SOURCES = new Set(['off', 'tablet_front', 'tablet_back', 'dslr']);
+const VALID_PAYMENT_MODES = new Set(['manual_qris_cash', 'midtrans_qris', 'midtrans_qris_cash']);
 
 const THEME_PRESETS = {
   photobinc_default: {
@@ -155,6 +156,35 @@ function resolveVoucherScannerSource(val, fallback = 'off') {
   const clean = String(val || '').trim().toLowerCase();
   if (VALID_VOUCHER_SCANNER_SOURCES.has(clean)) return clean;
   return VALID_VOUCHER_SCANNER_SOURCES.has(fallback) ? fallback : 'off';
+}
+
+function resolveSettingPaymentMeta(setting = {}) {
+  const rawMode =
+    typeof setting.getEffectivePaymentMode === 'function'
+      ? setting.getEffectivePaymentMode()
+      : VALID_PAYMENT_MODES.has(setting.payment_mode)
+        ? setting.payment_mode
+        : setting.use_midtrans === 'yes'
+          ? 'midtrans_qris'
+          : 'manual_qris_cash';
+
+  const midtransEnvironment = setting.environment === 'production' ? 'production' : 'sandbox';
+  const creds =
+    typeof setting.getMidtransCredentials === 'function'
+      ? setting.getMidtransCredentials(midtransEnvironment)
+      : { hasServerKey: Boolean(setting.midtrans_server_key) };
+
+  const paymentExpiryMinutes = Math.min(
+    30,
+    Math.max(1, Math.floor(toNum(setting.payment_expiry_minutes, 5)))
+  );
+
+  return {
+    paymentMode: rawMode,
+    paymentExpiryMinutes,
+    midtransEnvironment,
+    midtransReady: Boolean(creds?.hasServerKey),
+  };
 }
 
 function buildDefaultCanvasElements(home = {}, theme = {}) {
@@ -503,6 +533,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
   const defaultDownload = getDefaultDownloadTheme();
   const defaultEvoucher = getDefaultEvoucherTheme();
   const globalScannerSource = resolveVoucherScannerSource(setting?.voucher_scanner_source, 'off');
+  const paymentMeta = resolveSettingPaymentMeta(setting);
 
   if (!activeEvent) {
     const globalFree = setting.free_mode === 'yes';
@@ -516,6 +547,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
       accessMode,
       isFreeMode: globalFree,
       isVoucherOnlyMode: false,
+      ...paymentMeta,
       allowedPackages: 'both',
       maxPrintQty: 10,
       stripStep: 2,
@@ -617,6 +649,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     accessMode,
     isFreeMode,
     isVoucherOnlyMode,
+    ...paymentMeta,
     allowedPackages,
     maxPrintQty,
     stripStep: 2,
@@ -705,8 +738,10 @@ function filterFramesForEvent(stripDocs, newsDocs, activeEvent = null) {
 module.exports = {
   AVAILABLE_APP_FONTS,
   VALID_VOUCHER_SCANNER_SOURCES,
+  VALID_PAYMENT_MODES,
   THEME_PRESETS,
   resolveVoucherScannerSource,
+  resolveSettingPaymentMeta,
   buildDefaultCanvasElements,
   getDefaultHomeScreen,
   getDefaultTabletTheme,

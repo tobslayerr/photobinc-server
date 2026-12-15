@@ -1,5 +1,13 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
+const {
+  encryptSecret,
+  decryptSecret,
+  maskSecret,
+  hasDedicatedEncryptionKey,
+} = require('../utils/cryptoUtil');
+
+const VALID_PAYMENT_MODES = ['manual_qris_cash', 'midtrans_qris', 'midtrans_qris_cash'];
 
 const imagekitBackupSchema = new mongoose.Schema(
   {
@@ -35,10 +43,29 @@ const printLayoutSchema = new mongoose.Schema(
 const settingSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'global', unique: true },
+
+    // =========================================================================
+    // PENGATURAN PEMBAYARAN (3 MODE + MIDTRANS SANDBOX & PRODUCTION TERENKRIPSI)
+    // =========================================================================
     environment: { type: String, enum: ['sandbox', 'production'], default: 'sandbox' },
+    payment_mode: {
+      type: String,
+      enum: VALID_PAYMENT_MODES, // manual_qris_cash | midtrans_qris | midtrans_qris_cash
+      default: 'manual_qris_cash',
+    },
+    payment_expiry_minutes: { type: Number, default: 5, min: 1, max: 30 },
+
+    // Kredensial terenkripsi AES-256-GCM (terpisah Sandbox & Production)
+    midtrans_sandbox_server_key_enc: { type: String, default: '' },
+    midtrans_sandbox_client_key_enc: { type: String, default: '' },
+    midtrans_prod_server_key_enc: { type: String, default: '' },
+    midtrans_prod_client_key_enc: { type: String, default: '' },
+
+    // Legacy field (dikosongkan otomatis setelah migrasi ke *_enc)
     midtrans_server_key: { type: String, default: '' },
     midtrans_client_key: { type: String, default: '' },
     use_midtrans: { type: String, enum: ['yes', 'no'], default: 'no' },
+
     free_mode: { type: String, enum: ['yes', 'no'], default: 'no' }, // 'yes' = Semua sesi gratis & skip payment
     manual_qris_url: { type: String, default: '' },
     manual_qris_file_id: { type: String, default: '' },
@@ -145,6 +172,102 @@ settingSchema.methods.isSkipAutoPrintMode = function () {
   return !Boolean(this.auto_print_enabled) && !Boolean(this.auto_print_wait_qr);
 };
 
+// Mode pembayaran efektif saat Mode Berbayar aktif
+settingSchema.methods.getEffectivePaymentMode = function () {
+  if (VALID_PAYMENT_MODES.includes(this.payment_mode)) {
+    return this.payment_mode;
+  }
+  return this.use_midtrans === 'yes' ? 'midtrans_qris' : 'manual_qris_cash';
+};
+
+// Ambil kredensial Midtrans terdekripsi di memori server (TIDAK PERNAH dikirim mentah ke browser/client)
+settingSchema.methods.getMidtransCredentials = function (envOverride = null) {
+  const env =
+    envOverride === 'production' || envOverride === 'sandbox'
+      ? envOverride
+      : this.environment === 'production'
+        ? 'production'
+        : 'sandbox';
+
+  const encServer =
+    env === 'production' ? this.midtrans_prod_server_key_enc : this.midtrans_sandbox_server_key_enc;
+  const encClient =
+    env === 'production' ? this.midtrans_prod_client_key_enc : this.midtrans_sandbox_client_key_enc;
+
+  const envFallbackServer =
+    env === 'production'
+      ? process.env.MIDTRANS_PROD_SERVER_KEY || ''
+      : process.env.MIDTRANS_SANDBOX_SERVER_KEY || '';
+  const envFallbackClient =
+    env === 'production'
+      ? process.env.MIDTRANS_PROD_CLIENT_KEY || ''
+      : process.env.MIDTRANS_SANDBOX_CLIENT_KEY || '';
+
+  const serverKey = decryptSecret(encServer) || String(envFallbackServer).trim();
+  const clientKey = decryptSecret(encClient) || String(envFallbackClient).trim();
+
+  return {
+    environment: env,
+    serverKey,
+    clientKey,
+    hasServerKey: Boolean(serverKey),
+    hasClientKey: Boolean(clientKey),
+  };
+};
+
+// Simpan kredensial Midtrans dalam bentuk ciphertext AES-256-GCM (hanya update jika diisi baru atau clear=true)
+settingSchema.methods.setMidtransCredentials = function (
+  env,
+  { serverKey, clientKey, clearServer = false, clearClient = false } = {}
+) {
+  const isProd = env === 'production';
+
+  if (clearServer) {
+    if (isProd) this.midtrans_prod_server_key_enc = '';
+    else this.midtrans_sandbox_server_key_enc = '';
+  } else if (typeof serverKey === 'string' && serverKey.trim()) {
+    const encrypted = encryptSecret(serverKey.trim());
+    if (isProd) this.midtrans_prod_server_key_enc = encrypted;
+    else this.midtrans_sandbox_server_key_enc = encrypted;
+  }
+
+  if (clearClient) {
+    if (isProd) this.midtrans_prod_client_key_enc = '';
+    else this.midtrans_sandbox_client_key_enc = '';
+  } else if (typeof clientKey === 'string' && clientKey.trim()) {
+    const encrypted = encryptSecret(clientKey.trim());
+    if (isProd) this.midtrans_prod_client_key_enc = encrypted;
+    else this.midtrans_sandbox_client_key_enc = encrypted;
+  }
+
+  // Pastikan field legacy plaintext selalu bersih
+  this.midtrans_server_key = '';
+  this.midtrans_client_key = '';
+};
+
+// Ringkasan kredensial termasking untuk tampilan Admin Panel
+settingSchema.methods.getMaskedMidtransSummary = function () {
+  const sb = this.getMidtransCredentials('sandbox');
+  const prod = this.getMidtransCredentials('production');
+  return {
+    encryptionDedicated: hasDedicatedEncryptionKey(),
+    sandbox: {
+      hasServerKey: sb.hasServerKey,
+      hasClientKey: sb.hasClientKey,
+      serverKeyMasked: maskSecret(sb.serverKey),
+      clientKeyMasked: maskSecret(sb.clientKey),
+    },
+    production: {
+      hasServerKey: prod.hasServerKey,
+      hasClientKey: prod.hasClientKey,
+      serverKeyMasked: maskSecret(prod.serverKey),
+      clientKeyMasked: maskSecret(prod.clientKey),
+    },
+  };
+};
+
+settingSchema.statics.VALID_PAYMENT_MODES = VALID_PAYMENT_MODES;
+
 settingSchema.statics.getGlobal = async function () {
   let doc = await this.findOne({ key: 'global' });
   if (!doc) {
@@ -152,6 +275,8 @@ settingSchema.statics.getGlobal = async function () {
       (process.env.PRINT_BRIDGE_TOKEN || '').trim() || crypto.randomBytes(16).toString('hex');
     doc = await this.create({
       key: 'global',
+      payment_mode: 'manual_qris_cash',
+      payment_expiry_minutes: 5,
       print_bridge_token: defaultToken,
       print_first_enabled: true,
       allow_multi_voucher: true,
@@ -160,8 +285,59 @@ settingSchema.statics.getGlobal = async function () {
     return doc;
   }
 
-  // Pastikan dokumen lama otomatis memiliki field default jika belum ada
   let dirty = false;
+
+  // Migrasi otomatis kredensial plaintext lama ke penyimpanan AES-256-GCM terpisah
+  if (doc.midtrans_server_key && String(doc.midtrans_server_key).trim()) {
+    const rawKey = String(doc.midtrans_server_key).trim();
+    const targetEnv = rawKey.startsWith('SB-')
+      ? 'sandbox'
+      : rawKey.startsWith('Mid-server-')
+        ? 'production'
+        : doc.environment === 'production'
+          ? 'production'
+          : 'sandbox';
+    const existingTarget =
+      targetEnv === 'production'
+        ? doc.midtrans_prod_server_key_enc
+        : doc.midtrans_sandbox_server_key_enc;
+    if (!existingTarget) {
+      doc.setMidtransCredentials(targetEnv, { serverKey: rawKey });
+    } else {
+      doc.midtrans_server_key = '';
+    }
+    dirty = true;
+  }
+
+  if (doc.midtrans_client_key && String(doc.midtrans_client_key).trim()) {
+    const rawClient = String(doc.midtrans_client_key).trim();
+    const targetEnv = rawClient.startsWith('SB-')
+      ? 'sandbox'
+      : rawClient.startsWith('Mid-client-')
+        ? 'production'
+        : doc.environment === 'production'
+          ? 'production'
+          : 'sandbox';
+    const existingTarget =
+      targetEnv === 'production'
+        ? doc.midtrans_prod_client_key_enc
+        : doc.midtrans_sandbox_client_key_enc;
+    if (!existingTarget) {
+      doc.setMidtransCredentials(targetEnv, { clientKey: rawClient });
+    } else {
+      doc.midtrans_client_key = '';
+    }
+    dirty = true;
+  }
+
+  if (!VALID_PAYMENT_MODES.includes(doc.payment_mode)) {
+    doc.payment_mode = doc.use_midtrans === 'yes' ? 'midtrans_qris' : 'manual_qris_cash';
+    dirty = true;
+  }
+  if (!Number.isFinite(Number(doc.payment_expiry_minutes)) || doc.payment_expiry_minutes < 1) {
+    doc.payment_expiry_minutes = 5;
+    dirty = true;
+  }
   if (!doc.print_bridge_token) {
     doc.print_bridge_token =
       (process.env.PRINT_BRIDGE_TOKEN || '').trim() || crypto.randomBytes(16).toString('hex');
