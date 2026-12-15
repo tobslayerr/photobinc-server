@@ -1149,15 +1149,27 @@ exports.createTransaction = async (req, res) => {
         packageType === 'news' ? `${printQty}x` : `${stripCount} Strip`
       })`;
 
-      const chargeRes = await createQrisCharge({
-        serverKey: creds.serverKey,
-        environment: creds.environment,
-        orderId,
-        amount: finalPrice,
-        packageType,
-        itemName,
-        expiryMinutes,
-      });
+      let chargeRes;
+      try {
+        chargeRes = await createQrisCharge({
+          serverKey: creds.serverKey,
+          environment: creds.environment,
+          orderId,
+          amount: finalPrice,
+          packageType,
+          itemName,
+          expiryMinutes,
+        });
+      } catch (midtransErr) {
+        if (claimedDocs.length > 0) {
+          await rollbackClaimedVouchers(claimedDocs, orderId);
+          claimedDocs = [];
+        }
+        return res.status(400).json({
+          success: false,
+          message: `Midtrans QRIS: ${midtransErr.message}`,
+        });
+      }
 
       midtransEnv = creds.environment;
       midtransTxId = chargeRes.transaction_id;
