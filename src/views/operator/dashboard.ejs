@@ -160,7 +160,7 @@
     .live-alert-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
     /* ===================================================================== */
-    /* PANEL PANTAUAN UPLOAD GALERI QR (BACKGROUND SYNC MONITOR)             */
+    /* PANEL PANTAUAN UPLOAD GALERI QR (BACKGROUND SYNC MONITOR + CLEAR)     */
     /* ===================================================================== */
     .upload-mon-panel {
       background: #fff; border: 4px solid #111; border-radius: 12px;
@@ -170,10 +170,21 @@
       display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
       padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px dashed #cbd5e1;
     }
+    .upload-mon-head-right {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
     .upload-mon-title {
       font-family: 'Permanent Marker', cursive; font-size: 18px; margin: 0; color: #111;
       display: flex; align-items: center; gap: 8px;
     }
+    .btn-clear-uploads {
+      font-family: sans-serif; font-size: 11.5px; font-weight: 900;
+      padding: 5px 11px; border-radius: 8px; border: 2px solid #111;
+      background: #fee2e2; color: #991b1b; cursor: pointer;
+      box-shadow: 2px 2px 0 #111; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-clear-uploads:hover { background: #fca5a5; color: #7f1d1d; }
+    .btn-clear-uploads:active { transform: translate(1px, 1px); box-shadow: none; }
     .upload-mon-grid {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px;
     }
@@ -188,6 +199,16 @@
       display: flex; justify-content: space-between; align-items: center; gap: 6px;
       font-size: 12px; font-weight: 800; color: #0f172a;
     }
+    .upload-mon-row-right {
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-dismiss-upload {
+      width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid #111;
+      background: #fff; color: #64748b; font-size: 12px; font-weight: 900;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; padding: 0; line-height: 1;
+    }
+    .btn-dismiss-upload:hover { background: #fee2e2; color: #b91c1c; }
     .upload-bar-track {
       width: 100%; height: 8px; background: #e2e8f0; border: 1.5px solid #111; border-radius: 99px; overflow: hidden;
     }
@@ -563,11 +584,16 @@
       <div class="live-alert-actions" id="live-alert-actions"></div>
     </div>
 
-    <!-- PANEL PANTAUAN UPLOAD GALERI QR (BACKGROUND UPLOAD MONITOR) -->
+    <!-- PANEL PANTAUAN UPLOAD GALERI QR (BACKGROUND UPLOAD MONITOR + CLEAR) -->
     <div class="upload-mon-panel" id="upload-mon-panel" style="display:none;">
       <div class="upload-mon-head">
         <h2 class="upload-mon-title"><i class="ri-cloud-windy-fill" style="color:#4f46e5;"></i> PANTAUAN UPLOAD GALERI QR (BACKGROUND)</h2>
-        <span class="ap-sync-badge" id="upload-mon-badge">0 Sedang Upload</span>
+        <div class="upload-mon-head-right">
+          <span class="ap-sync-badge" id="upload-mon-badge">0 Sedang Upload</span>
+          <button type="button" class="btn-clear-uploads" id="btn-clear-completed-uploads" style="display:none;" onclick="clearCompletedUploads()">
+            <i class="ri-delete-bin-6-line"></i> Bersihkan yg Selesai
+          </button>
+        </div>
       </div>
       <div class="upload-mon-grid" id="upload-mon-grid"></div>
     </div>
@@ -878,7 +904,6 @@
 
       const list = Array.isArray(prepList) ? prepList : [];
 
-      // Deteksi sesi baru masuk -> bunyikan suara notif + pengumuman kertas
       const newlyArrived = [];
       for (const s of list) {
         if (!seenPrepOrderIds.has(s.order_id)) {
@@ -943,27 +968,99 @@
     }
 
     // =========================================================================
-    // PANTAUAN UPLOAD GALERI QR (BACKGROUND UPLOAD MONITOR)
+    // PANTAUAN UPLOAD GALERI QR (BACKGROUND UPLOAD MONITOR + TOMBOL CLEAR)
     // =========================================================================
+    const CLEARED_UPLOADS_STORAGE_KEY = 'pb_op_cleared_uploads_v1';
     let lastUploadMonSig = null;
+    let latestRawUploadMonitors = [];
+    let latestPendingUploadsCount = 0;
+    let latestStalledUploadsCount = 0;
+
+    function loadClearedUploadIds() {
+      try {
+        const raw = localStorage.getItem(CLEARED_UPLOADS_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+      } catch (_) {
+        return new Set();
+      }
+    }
+
+    const clearedUploadIds = loadClearedUploadIds();
+
+    function persistClearedUploadIds() {
+      try {
+        const arr = Array.from(clearedUploadIds).slice(-250);
+        localStorage.setItem(CLEARED_UPLOADS_STORAGE_KEY, JSON.stringify(arr));
+      } catch (_) {}
+    }
+
+    function clearCompletedUploads() {
+      let added = 0;
+      latestRawUploadMonitors.forEach(m => {
+        if (m && m.media_upload_status === 'completed' && m.order_id) {
+          if (!clearedUploadIds.has(m.order_id)) {
+            clearedUploadIds.add(m.order_id);
+            added++;
+          }
+        }
+      });
+      if (added > 0) {
+        persistClearedUploadIds();
+      }
+      lastUploadMonSig = null;
+      updateUploadMonitorsUI(
+        latestRawUploadMonitors,
+        latestPendingUploadsCount,
+        latestStalledUploadsCount
+      );
+    }
+
+    function dismissSingleCompletedUpload(orderId) {
+      if (!orderId) return;
+      clearedUploadIds.add(String(orderId));
+      persistClearedUploadIds();
+      lastUploadMonSig = null;
+      updateUploadMonitorsUI(
+        latestRawUploadMonitors,
+        latestPendingUploadsCount,
+        latestStalledUploadsCount
+      );
+    }
 
     function updateUploadMonitorsUI(monitors, pendingCount, stalledCount) {
       const panel = document.getElementById('upload-mon-panel');
       const grid = document.getElementById('upload-mon-grid');
       const badge = document.getElementById('upload-mon-badge');
+      const clearBtn = document.getElementById('btn-clear-completed-uploads');
       if (!panel || !grid || !badge) return;
 
-      const list = Array.isArray(monitors) ? monitors : [];
-      const sig = list.map(m => `${m.order_id}|${m.media_upload_status}|${m.uploaded_media_count}|${m.expected_media_count}|${m.is_upload_stalled ? 1 : 0}|${m.print_done ? 1 : 0}`).join(';;');
+      const rawList = Array.isArray(monitors) ? monitors : [];
+      latestRawUploadMonitors = rawList;
+      latestPendingUploadsCount = Number(pendingCount || 0);
+      latestStalledUploadsCount = Number(stalledCount || 0);
+
+      // Item yang masih uploading/tertunda SELALU tampil; item selesai yg sudah di-clear disembunyikan
+      const visibleList = rawList.filter(
+        m => m.media_upload_status !== 'completed' || !clearedUploadIds.has(m.order_id)
+      );
+      const visibleCompletedCount = visibleList.filter(m => m.media_upload_status === 'completed').length;
+
+      const sig = visibleList.map(m => `${m.order_id}|${m.media_upload_status}|${m.uploaded_media_count}|${m.expected_media_count}|${m.is_upload_stalled ? 1 : 0}|${m.print_done ? 1 : 0}`).join(';;') + `||clr:${visibleCompletedCount}`;
       if (sig === lastUploadMonSig) return;
       lastUploadMonSig = sig;
 
-      if (list.length === 0) {
+      if (visibleList.length === 0) {
         panel.style.display = 'none';
         return;
       }
 
       panel.style.display = 'block';
+      if (clearBtn) {
+        clearBtn.style.display = visibleCompletedCount > 0 ? 'inline-flex' : 'none';
+        clearBtn.innerHTML = `<i class="ri-delete-bin-6-line"></i> Bersihkan yg Selesai (${visibleCompletedCount})`;
+      }
+
       badge.classList.remove('is-saving', 'is-err');
       if (stalledCount > 0) {
         badge.classList.add('is-err');
@@ -975,7 +1072,7 @@
         badge.innerHTML = `<i class="ri-check-double-line"></i> Semua Galeri QR Lengkap`;
       }
 
-      grid.innerHTML = list.map(m => {
+      grid.innerHTML = visibleList.map(m => {
         const isDone = m.media_upload_status === 'completed';
         const isStalled = Boolean(m.is_upload_stalled);
         const cardCls = isDone ? 'is-done' : (isStalled ? 'is-stalled' : 'is-uploading');
@@ -989,7 +1086,10 @@
           <div class="upload-mon-item ${cardCls}">
             <div class="upload-mon-row">
               <span>#${escHtml(m.order_id)}</span>
-              <span>${m.print_done ? '🖨️ Sudah Cetak' : '⏳ Antre Cetak'}</span>
+              <span class="upload-mon-row-right">
+                <span>${m.print_done ? '🖨️ Sudah Cetak' : '⏳ Antre Cetak'}</span>
+                ${isDone ? `<button type="button" class="btn-dismiss-upload" title="Hapus dari pantauan" onclick="dismissSingleCompletedUpload('${escHtml(m.order_id)}')">✕</button>` : ''}
+              </span>
             </div>
             <div style="font-size:11.5px; font-weight:800;">${statusTxt}</div>
             <div class="upload-bar-track">
@@ -2203,7 +2303,6 @@
       preloader.src = fullQualityUrl;
     }
 
-    // Inisialisasi awal pengaturan dari server (plus fallback fetch)
     (async function initOperatorDashboard() {
       if (INITIAL_PRINT_SETTINGS) {
         hydrateSettingsFromServer(INITIAL_PRINT_SETTINGS);
