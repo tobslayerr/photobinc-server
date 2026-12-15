@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const {
   encryptSecret,
   decryptSecret,
+  decryptSecretWithMeta,
   maskSecret,
   hasDedicatedEncryptionKey,
 } = require('../utils/cryptoUtil');
@@ -286,7 +287,27 @@ settingSchema.statics.getGlobal = async function () {
   }
 
   let dirty = false;
+  const encFields = [
+    'midtrans_sandbox_server_key_enc',
+    'midtrans_sandbox_client_key_enc',
+    'midtrans_prod_server_key_enc',
+    'midtrans_prod_client_key_enc',
+  ];
 
+  for (const field of encFields) {
+    const rawVal = doc[field];
+    if (!rawVal) continue;
+    const res = decryptSecretWithMeta(rawVal);
+    if (res.decryptedWithFallback && res.value) {
+      // Otomatis re-enkripsi key lama memakai CREDENTIAL_ENCRYPTION_KEY terbaru
+      doc[field] = encryptSecret(res.value);
+      dirty = true;
+    } else if (res.corrupted) {
+      // Hapus ciphertext lama yang sudah tidak bisa didekripsi agar log berhenti error
+      doc[field] = '';
+      dirty = true;
+    }
+  }
   // Migrasi otomatis kredensial plaintext lama ke penyimpanan AES-256-GCM terpisah
   if (doc.midtrans_server_key && String(doc.midtrans_server_key).trim()) {
     const rawKey = String(doc.midtrans_server_key).trim();
