@@ -12,9 +12,12 @@ const Frame = require('../models/Frame');
 const { deleteFileIds } = require('../services/mediaService');
 
 const MIN_PRINT_QTY = 1;
-const MAX_PRINT_QTY = 10;
+const MAX_PRINT_QTY = 100;
 const BRIDGE_ONLINE_WINDOW_MS = 18 * 1000;
 const STALE_CLAIM_MS = 90 * 1000;
+const ACTIVE_PREP_WINDOW_MS = 45 * 60 * 1000; // Sesi sedang berfoto (belum kirim foto cetak) max 45 menit terakhir
+const UPLOAD_MONITOR_WINDOW_MS = 12 * 60 * 60 * 1000; // Pantauan upload QR 12 jam terakhir
+const UPLOAD_STALLED_SEC = 90; // Dianggap koneksi tablet terputus/tertunda jika > 90 detik tanpa progres
 
 function withOrigParam(url) {
   if (!url) return '';
@@ -60,9 +63,46 @@ function detectIsStrip(packageName, frameInfo = '') {
 
 function buildQtyLabel(qty, isStrip) {
   if (isStrip) {
-    return `${qty} Lembar (${qty * 2} Strip)`;
+    return `${qty} Lembar 4R (${qty * 2} Strip)`;
   }
-  return `${qty} Lembar Koran`;
+  return `${qty} Lembar Koran A4`;
+}
+
+function countGalleryAssets(mediaAssets = []) {
+  const arr = Array.isArray(mediaAssets) ? mediaAssets : [];
+  const galleryOnly = arr.filter((a) => String(a?.type || '').toLowerCase() !== 'print').length;
+  return galleryOnly > 0 ? galleryOnly : arr.length;
+}
+
+function computeUploadProgressMeta(item) {
+  const status = String(item?.media_upload_status || 'completed').toLowerCase();
+  const uploadedCount = countGalleryAssets(item?.media_assets);
+  const expectedRaw = Math.max(0, Math.floor(Number(item?.expected_media_count || 0)));
+  const expectedCount = expectedRaw > 0 ? Math.max(expectedRaw, uploadedCount) : uploadedCount;
+
+  let percent = 100;
+  if (status === 'completed') {
+    percent = 100;
+  } else if (expectedCount > 0) {
+    percent = Math.min(99, Math.round((uploadedCount / expectedCount) * 100));
+  } else {
+    percent = uploadedCount > 0 ? 50 : 0;
+  }
+
+  const lastUpdateDate = item?.media_upload_updated_at || item?.updatedAt || item?.createdAt || null;
+  const lastUpdateMs = lastUpdateDate ? new Date(lastUpdateDate).getTime() : 0;
+  const stalledSec = lastUpdateMs > 0 ? Math.max(0, Math.floor((Date.now() - lastUpdateMs) / 1000)) : 0;
+  const isStalled = status !== 'completed' && stalledSec >= UPLOAD_STALLED_SEC;
+
+  return {
+    media_upload_status: status,
+    uploaded_media_count: uploadedCount,
+    expected_media_count: expectedCount,
+    upload_percent: percent,
+    upload_stalled_sec: stalledSec,
+    is_upload_stalled: isStalled,
+    media_upload_updated_at: lastUpdateDate,
+  };
 }
 
 function normalizePrintedSteps(rawSteps, qty, fallbackPrintedCount = 0) {
@@ -268,7 +308,7 @@ exports.getPaymentQueue = async (req, res) => {
       created_at_wib: { $gte: `${todayWib} 00:00:00`, $lte: `${todayWib} 23:59:59` },
     })
       .select(
-        'order_id parent_order_id is_addon package_name frame_info amount unit_price original_amount discount_amount voucher_code print_qty created_at_wib'
+        'order_id parent_order_id is_addon package_name frame_info amount unit_price original_amount discount_amount voucher_code voucher_codes voucher_count print_qty created_at_wib'
       )
       .sort({ createdAt: 1 })
       .lean();
@@ -277,6 +317,9 @@ exports.getPaymentQueue = async (req, res) => {
       const printQty = clampPrintQty(row.print_qty, 1);
       const isStrip = detectIsStrip(row.package_name, row.frame_info);
       const isAddon = Boolean(row.is_addon || row.parent_order_id);
+      const voucherCodes = Array.isArray(row.voucher_codes) && row.voucher_codes.length > 0
+        ? row.voucher_codes
+        : (row.voucher_code ? [row.voucher_code] : []);
 
       return {
         order_id: row.order_id,
@@ -289,6 +332,8 @@ exports.getPaymentQueue = async (req, res) => {
         original_amount: Number(row.original_amount || row.amount || 0),
         discount_amount: Number(row.discount_amount || 0),
         voucher_code: row.voucher_code || '',
+        voucher_codes: voucherCodes,
+        voucher_count: Number(row.voucher_count || voucherCodes.length || 0),
         print_qty: printQty,
         is_strip: isStrip,
         strip_count: isStrip ? printQty * 2 : printQty,
@@ -332,13 +377,17 @@ exports.rejectPayment = async (req, res) => {
 };
 
 // =========================================================================
-// ANTREAN CETAK OPERATOR (MANUAL + AUTO-PRINT LIVE STATUS)
+// ANTREAN CETAK OPERATOR + NOTIF "SIAPKAN KERTAS" + PANTAUAN UPLOAD QR
 // =========================================================================
 
 exports.getPrintQueue = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    const [rows, allFrames, setting] = await Promise.all([
+    const prepCutoff = new Date(Date.now() - ACTIVE_PREP_WINDOW_MS);
+    const uploadMonitorCutoff = new Date(Date.now() - UPLOAD_MONITOR_WINDOW_MS);
+
+    const [rows, prepRows, uploadRows, allFrames, setting] = await Promise.all([
+      // 1. Antrean cetak aktif (sudah ada foto cetak & print_status === 0)
       Transaction.find({
         status: 'lunas',
         print_status: 0,
@@ -348,10 +397,48 @@ exports.getPrintQueue = async (req, res) => {
         ],
       })
         .select(
-          'order_id parent_order_id is_addon package_name frame_info print_url print_qty printed_count printed_steps media_assets created_at_wib auto_print_state auto_print_paper_type auto_print_current_copy auto_print_copies_remaining auto_print_printer_status auto_print_error qr_released qr_released_by'
+          'order_id parent_order_id is_addon package_name frame_info voucher_code voucher_codes voucher_count print_url print_qty printed_count printed_steps media_assets media_link media_upload_status media_upload_updated_at expected_media_count created_at_wib createdAt updatedAt auto_print_state auto_print_paper_type auto_print_current_copy auto_print_copies_remaining auto_print_printer_status auto_print_error qr_released qr_released_by'
         )
         .sort({ createdAt: 1 })
         .lean(),
+
+      // 2. Sesi BARU MULAI BERFOTO (sudah lunas/voucher/gratis, tapi foto cetak belum masuk -> Notif "SIAPKAN KERTAS")
+      Transaction.find({
+        status: 'lunas',
+        print_status: 0,
+        is_addon: { $ne: true },
+        createdAt: { $gte: prepCutoff },
+        $and: [
+          { $or: [{ print_url: { $exists: false } }, { print_url: '' }, { print_url: null }] },
+          { 'media_assets.0': { $exists: false } },
+        ],
+      })
+        .select(
+          'order_id package_name frame_info event_name payment_method voucher_code voucher_codes voucher_count print_qty created_at_wib createdAt'
+        )
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .lean(),
+
+      // 3. Pantauan Upload Galeri QR di balik layar (termasuk order yang sudah selesai cetak tapi background upload masih jalan/tertunda)
+      Transaction.find({
+        status: 'lunas',
+        createdAt: { $gte: uploadMonitorCutoff },
+        $or: [
+          { media_upload_status: 'uploading' },
+          {
+            media_upload_status: 'completed',
+            expected_media_count: { $gt: 0 },
+          },
+        ],
+      })
+        .select(
+          'order_id package_name frame_info print_qty print_status media_link media_assets media_upload_status media_upload_updated_at expected_media_count created_at_wib createdAt updatedAt'
+        )
+        .sort({ updatedAt: -1 })
+        .limit(18)
+        .lean(),
+
       Frame.find({}).select('type original_id order').lean(),
       Setting.getGlobal(),
     ]);
@@ -388,6 +475,10 @@ exports.getPrintQueue = async (req, res) => {
         const printQty = clampPrintQty(item.print_qty, 1);
         const printedSteps = normalizePrintedSteps(item.printed_steps, printQty, item.printed_count);
         const printedCount = printedSteps.filter(Boolean).length;
+        const uploadMeta = computeUploadProgressMeta(item);
+        const voucherCodes = Array.isArray(item.voucher_codes) && item.voucher_codes.length > 0
+          ? item.voucher_codes
+          : (item.voucher_code ? [item.voucher_code] : []);
 
         let frameLabel = item.frame_info || '-';
         const lowInfo = frameLabel.toLowerCase();
@@ -422,6 +513,9 @@ exports.getPrintQueue = async (req, res) => {
           paper_label: isStrip ? 'KERTAS 4R STRIP (GLOSSY)' : 'KERTAS A4 NEWSPAPER (PLAIN)',
           package_name: item.package_name,
           frame_info: frameLabel,
+          voucher_code: item.voucher_code || '',
+          voucher_codes: voucherCodes,
+          voucher_count: Number(item.voucher_count || voucherCodes.length || 0),
           print_qty: printQty,
           strip_count: isStrip ? printQty * 2 : printQty,
           qty_label: buildQtyLabel(printQty, isStrip),
@@ -430,6 +524,7 @@ exports.getPrintQueue = async (req, res) => {
           printed_steps: printedSteps,
           print_url: origUrl,
           thumb_url: `/api/ar-target?url=${encodeURIComponent(origUrl)}&w=600`,
+          media_link: item.media_link || `/download-foto?oid=${encodeURIComponent(item.order_id)}`,
           created_at: item.created_at_wib,
 
           // Status Auto-Print & QR
@@ -441,9 +536,66 @@ exports.getPrintQueue = async (req, res) => {
           needs_paper_prompt: needsPaperPrompt,
           qr_released: Boolean(item.qr_released),
           qr_released_by: item.qr_released_by || '',
+
+          // Progres Upload Galeri QR
+          ...uploadMeta,
         };
       })
       .filter(Boolean);
+
+    // Format daftar sesi yang sedang berfoto -> notifikasi "SIAPKAN KERTAS" di Operator
+    const activePrepSessions = prepRows.map((p) => {
+      const isStrip = detectIsStrip(p.package_name, p.frame_info);
+      const printQty = clampPrintQty(p.print_qty, 1);
+      const voucherCodes = Array.isArray(p.voucher_codes) && p.voucher_codes.length > 0
+        ? p.voucher_codes
+        : (p.voucher_code ? [p.voucher_code] : []);
+      const createdMs = p.createdAt ? new Date(p.createdAt).getTime() : Date.now();
+      const ageSec = Math.max(0, Math.floor((Date.now() - createdMs) / 1000));
+
+      return {
+        order_id: p.order_id,
+        package_name: p.package_name,
+        event_name: p.event_name || '',
+        payment_method: String(p.payment_method || '').toLowerCase(),
+        is_strip: isStrip,
+        paper_type: isStrip ? 'strip' : 'news',
+        paper_label: isStrip ? 'KERTAS 4R STRIP (GLOSSY)' : 'KERTAS A4 NEWSPAPER (PLAIN)',
+        print_qty: printQty,
+        strip_count: isStrip ? printQty * 2 : printQty,
+        qty_label: buildQtyLabel(printQty, isStrip),
+        voucher_code: p.voucher_code || '',
+        voucher_codes: voucherCodes,
+        voucher_count: Number(p.voucher_count || voucherCodes.length || 0),
+        created_at_wib: p.created_at_wib,
+        age_sec: ageSec,
+      };
+    });
+
+    // Format daftar pantauan Upload Background QR (prioritaskan yg masih uploading/stalled + maksimal 4 selesai terbaru)
+    const uploadingOnly = [];
+    const recentDone = [];
+    for (const u of uploadRows) {
+      const isStrip = detectIsStrip(u.package_name, u.frame_info);
+      const printQty = clampPrintQty(u.print_qty, 1);
+      const meta = computeUploadProgressMeta(u);
+      const entry = {
+        order_id: u.order_id,
+        package_name: u.package_name,
+        is_strip: isStrip,
+        qty_label: buildQtyLabel(printQty, isStrip),
+        print_done: Number(u.print_status || 0) === 1,
+        media_link: u.media_link || `/download-foto?oid=${encodeURIComponent(u.order_id)}`,
+        created_at_wib: u.created_at_wib,
+        ...meta,
+      };
+      if (meta.media_upload_status !== 'completed') {
+        uploadingOnly.push(entry);
+      } else if (recentDone.length < 4) {
+        recentDone.push(entry);
+      }
+    }
+    const uploadMonitors = [...uploadingOnly, ...recentDone];
 
     // Cari job prioritas tertinggi untuk banner alarm di atas dashboard operator
     const activeJob =
@@ -460,6 +612,10 @@ exports.getPrintQueue = async (req, res) => {
       meta: {
         ...printSettings,
         active_job: activeJob,
+        active_prep_sessions: activePrepSessions,
+        upload_monitors: uploadMonitors,
+        pending_uploads_count: uploadingOnly.length,
+        stalled_uploads_count: uploadingOnly.filter((x) => x.is_upload_stalled).length,
       },
     });
   } catch (err) {

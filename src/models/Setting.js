@@ -52,6 +52,14 @@ const settingSchema = new mongoose.Schema(
     global_voucher_expiry_ts: { type: Number, default: 1798736340 },
     global_voucher_expiry_label: { type: String, default: '31 Des 2026, 23:59 WIB' },
 
+    // Pengaturan Global Multi-Voucher & Sumber Scanner QR Voucher (dipakai Mode Reguler & fallback Event)
+    allow_multi_voucher: { type: Boolean, default: true },
+    voucher_scanner_source: {
+      type: String,
+      enum: ['off', 'tablet_front', 'tablet_back', 'dslr'],
+      default: 'off',
+    },
+
     // Multi-Account ImageKit Failover (khusus media sesi; aset frame & QRIS tetap di akun primary .env)
     imagekit_active_session_account: { type: String, default: 'auto', trim: true },
     imagekit_backups: { type: [imagekitBackupSchema], default: [] },
@@ -146,11 +154,13 @@ settingSchema.statics.getGlobal = async function () {
       key: 'global',
       print_bridge_token: defaultToken,
       print_first_enabled: true,
+      allow_multi_voucher: true,
+      voucher_scanner_source: 'off',
     });
     return doc;
   }
 
-  // Pastikan dokumen lama otomatis memiliki token bridge, layout default, dan flag print-first jika belum ada
+  // Pastikan dokumen lama otomatis memiliki field default jika belum ada
   let dirty = false;
   if (!doc.print_bridge_token) {
     doc.print_bridge_token =
@@ -167,6 +177,14 @@ settingSchema.statics.getGlobal = async function () {
   }
   if (typeof doc.print_first_enabled !== 'boolean') {
     doc.print_first_enabled = true;
+    dirty = true;
+  }
+  if (typeof doc.allow_multi_voucher !== 'boolean') {
+    doc.allow_multi_voucher = true;
+    dirty = true;
+  }
+  if (!doc.voucher_scanner_source) {
+    doc.voucher_scanner_source = 'off';
     dirty = true;
   }
   if (dirty) {

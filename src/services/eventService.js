@@ -11,6 +11,8 @@ const AVAILABLE_APP_FONTS = [
   { value: 'monospace', label: 'Monospace (Retro Y2K)', css: "'Space Mono', monospace" },
 ];
 
+const VALID_VOUCHER_SCANNER_SOURCES = new Set(['off', 'tablet_front', 'tablet_back', 'dslr']);
+
 const THEME_PRESETS = {
   photobinc_default: {
     label: 'Photobinc Default (Studio Gelap)',
@@ -147,6 +149,12 @@ const THEME_PRESETS = {
 function toNum(val, fallback = 0) {
   const n = Number(val);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function resolveVoucherScannerSource(val, fallback = 'off') {
+  const clean = String(val || '').trim().toLowerCase();
+  if (VALID_VOUCHER_SCANNER_SOURCES.has(clean)) return clean;
+  return VALID_VOUCHER_SCANNER_SOURCES.has(fallback) ? fallback : 'off';
 }
 
 function buildDefaultCanvasElements(home = {}, theme = {}) {
@@ -494,10 +502,14 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
   const defaultTablet = getDefaultTabletTheme();
   const defaultDownload = getDefaultDownloadTheme();
   const defaultEvoucher = getDefaultEvoucherTheme();
+  const globalScannerSource = resolveVoucherScannerSource(setting?.voucher_scanner_source, 'off');
 
   if (!activeEvent) {
     const globalFree = setting.free_mode === 'yes';
     const accessMode = globalFree ? 'free' : 'paid';
+    const allowVouchers = !globalFree;
+    const allowMultiVoucher = allowVouchers;
+
     return {
       hasActiveEvent: false,
       activeEvent: null,
@@ -508,8 +520,11 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
       maxPrintQty: 10,
       stripStep: 2,
       defaultStripCount: 2,
-      allowVouchers: !globalFree,
+      allowVouchers,
+      allowMultiVoucher,
+      voucherScannerSource: globalScannerSource,
       allowAddonReprint: true,
+      showPreSessionQtyHint: false,
       qrisUrl: setting.manual_qris_url || '',
       useCustomPrices: false,
       prices: {
@@ -533,8 +548,11 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
         max_print_qty: 10,
         strip_step: 2,
         default_strip_count: 2,
-        allow_vouchers: !globalFree,
+        allow_vouchers: allowVouchers,
+        allow_multi_voucher: allowMultiVoucher,
+        voucher_scanner_source: globalScannerSource,
         allow_addon_reprint: true,
+        show_pre_session_qty_hint: false,
         home_screen: defaultHome,
         tablet_theme: defaultTablet,
         download_theme: defaultDownload,
@@ -551,9 +569,19 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     ? op.allowed_packages
     : 'both';
   const useCustomPrices = Boolean(op.use_custom_prices);
-  const maxPrintQty = Math.min(10, Math.max(1, Math.floor(toNum(op.max_print_qty, 10))));
+  const maxPrintQty = Math.min(50, Math.max(1, Math.floor(toNum(op.max_print_qty, 10))));
   const allowVouchers = isVoucherOnlyMode ? true : isFreeMode ? false : op.allow_vouchers !== false;
-  const allowAddonReprint = op.allow_addon_reprint !== false;
+  const allowMultiVoucher = allowVouchers ? op.allow_multi_voucher !== false : false;
+  const voucherScannerSource = resolveVoucherScannerSource(
+    op.voucher_scanner_source,
+    globalScannerSource
+  );
+
+  // Khusus Event Mode Gratis & Wajib E-Voucher:
+  // Add-on cetak tambahan di halaman Result dinonaktifkan total; seluruh input jumlah/voucher dilakukan di awal sesi.
+  const allowAddonReprint =
+    isFreeMode || isVoucherOnlyMode ? false : op.allow_addon_reprint !== false;
+  const showPreSessionQtyHint = isFreeMode || isVoucherOnlyMode;
 
   const prices = {
     strip: useCustomPrices ? toNum(op.price_strip, setting.price_strip) : toNum(setting.price_strip, 15000),
@@ -594,7 +622,10 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     stripStep: 2,
     defaultStripCount: 2,
     allowVouchers,
+    allowMultiVoucher,
+    voucherScannerSource,
     allowAddonReprint,
+    showPreSessionQtyHint,
     qrisUrl,
     useCustomPrices,
     prices,
@@ -613,7 +644,10 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
       strip_step: 2,
       default_strip_count: 2,
       allow_vouchers: allowVouchers,
+      allow_multi_voucher: allowMultiVoucher,
+      voucher_scanner_source: voucherScannerSource,
       allow_addon_reprint: allowAddonReprint,
+      show_pre_session_qty_hint: showPreSessionQtyHint,
       home_screen: mergedHome,
       tablet_theme: {
         ...defaultTablet,
@@ -670,7 +704,9 @@ function filterFramesForEvent(stripDocs, newsDocs, activeEvent = null) {
 
 module.exports = {
   AVAILABLE_APP_FONTS,
+  VALID_VOUCHER_SCANNER_SOURCES,
   THEME_PRESETS,
+  resolveVoucherScannerSource,
   buildDefaultCanvasElements,
   getDefaultHomeScreen,
   getDefaultTabletTheme,

@@ -81,8 +81,8 @@ const eventProfileSchema = new mongoose.Schema(
     operational: {
       // Mode akses event:
       // - 'paid'         = Berbayar normal + opsional input voucher (qty tidak dikunci, tamu bisa bayar selisih)
-      // - 'free'         = Gratis tanpa voucher (langsung skip payment)
-      // - 'voucher_only' = Wajib pegang kode voucher (tanpa bayar, paket & qty cetak dikunci sesuai kode voucher)
+      // - 'free'         = Gratis tanpa voucher (langsung skip payment, tanpa add-on di Result)
+      // - 'voucher_only' = Wajib pegang kode voucher (mendukung multi-voucher per sesi, paket & qty terkunci sesuai akumulasi voucher, tanpa add-on di Result)
       access_mode: {
         type: String,
         enum: ['paid', 'free', 'voucher_only'],
@@ -102,9 +102,17 @@ const eventProfileSchema = new mongoose.Schema(
       price_news: { type: Number, default: 20000, min: 0 },
       addon_strip_price: { type: Number, default: 15000, min: 0 },
       addon_news_price: { type: Number, default: 20000, min: 0 },
-      max_print_qty: { type: Number, default: 10, min: 1, max: 10 },
+      max_print_qty: { type: Number, default: 10, min: 1, max: 50 },
       custom_qris_url: { type: String, default: '', trim: true },
       allow_vouchers: { type: Boolean, default: true },
+      // Izinkan lebih dari 1 kode voucher dalam 1 sesi foto (mis. 3 orang = 3 voucher = 6 strip / 3 koran)
+      allow_multi_voucher: { type: Boolean, default: true },
+      // Sumber kamera untuk Scan QR Voucher (input manual tetap selalu tersedia)
+      voucher_scanner_source: {
+        type: String,
+        enum: ['off', 'tablet_front', 'tablet_back', 'dslr'],
+        default: 'off',
+      },
       allow_addon_reprint: { type: Boolean, default: true },
     },
 

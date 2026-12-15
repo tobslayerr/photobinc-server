@@ -24,6 +24,7 @@
   .ev-pill-voucher { background: #ffedd5; color: #9a3412; }
   .ev-pill-paid { background: #dbeafe; color: #1e40af; }
   .ev-pill-pkg { background: #fef3c7; color: #92400e; }
+  .ev-pill-scan { background: #ede9fe; color: #5b21b6; }
 
   .ev-grid-list {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 14px; margin-bottom: 24px;
@@ -73,6 +74,7 @@
     font-size: 13px; font-weight: 700; color: #0f172a;
   }
   .cms-check-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: #6366f1; cursor: pointer; }
+  .cms-check-sub { display: block; font-size: 11px; font-weight: 600; color: #64748b; margin-top: 2px; }
 
   /* 3 MODE AKSES EVENT */
   .access-mode-grid {
@@ -94,6 +96,16 @@
   .access-mode-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 900; color: #0f172a; }
   .access-mode-head input { width: 16px; height: 16px; accent-color: #6366f1; }
   .access-mode-desc { font-size: 11.5px; color: #475569; line-height: 1.38; font-weight: 600; }
+
+  /* PANEL PENGATURAN VOUCHER & SCANNER QR */
+  .voucher-ops-box {
+    background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 11px; padding: 13px 14px;
+    margin-bottom: 12px;
+  }
+  .voucher-ops-title {
+    font-size: 12px; font-weight: 900; color: #92400e; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 6px;
+  }
 
   .upload-row { display: flex; gap: 8px; align-items: center; }
   .upload-row input { flex: 1; }
@@ -278,6 +290,15 @@
   <div class="alert-err"><i class="ri-error-warning-fill"></i> <%= flashErr %></div>
 <% } %>
 
+<%
+  const SCANNER_LABELS = {
+    off: 'Manual Saja',
+    tablet_front: 'QR Cam Depan',
+    tablet_back: 'QR Cam Belakang',
+    dslr: 'QR Cam DSLR',
+  };
+%>
+
 <!-- STATUS BANNER EVENT AKTIF -->
 <div class="ev-banner <%= activeEvent ? 'is-event-live' : '' %>">
   <div>
@@ -293,9 +314,11 @@
     <p class="ev-banner-sub">
       <% if (activeEvent) {
         const activeAccess = activeEvent.operational?.access_mode || (activeEvent.operational?.voucher_only_mode ? 'voucher_only' : (activeEvent.operational?.free_mode ? 'free' : 'paid'));
+        const activeScanner = activeEvent.operational?.voucher_scanner_source || 'off';
       %>
         <%= activeAccess === 'voucher_only' ? 'Mode WAJIB E-VOUCHER' : (activeAccess === 'free' ? 'Mode GRATIS (Tanpa Voucher)' : 'Mode BERBAYAR + Voucher') %> &bull;
         Paket: <strong><%= String(activeEvent.operational?.allowed_packages || 'both').toUpperCase() %></strong> &bull;
+        Scanner QR: <strong><%= SCANNER_LABELS[activeScanner] || 'Manual Saja' %></strong> &bull;
         Layout Home: <strong><%= String(activeEvent.home_screen?.layout_preset || 'classic').toUpperCase() %></strong>
       <% } else { %>
         Semua pengaturan tablet &amp; halaman download menggunakan konfigurasi global dari menu Frame &amp; Payment.
@@ -326,6 +349,7 @@
   <div class="ev-grid-list">
     <% events.forEach(function(ev) {
       const evAccess = ev.operational?.access_mode || (ev.operational?.voucher_only_mode ? 'voucher_only' : (ev.operational?.free_mode ? 'free' : 'paid'));
+      const evScanner = ev.operational?.voucher_scanner_source || 'off';
     %>
       <div class="ev-item-card <%= ev.is_active ? 'is-active' : '' %>">
         <div class="ev-item-head">
@@ -352,6 +376,11 @@
           <span class="ev-pill ev-pill-pkg">
             Paket: <%= String(ev.operational?.allowed_packages || 'both').toUpperCase() %>
           </span>
+          <% if (evScanner !== 'off' && evAccess !== 'free') { %>
+            <span class="ev-pill ev-pill-scan">
+              <i class="ri-qr-scan-2-line"></i> <%= SCANNER_LABELS[evScanner] %>
+            </span>
+          <% } %>
           <span class="ev-pill">
             <%= ev.stats.sessions %> Sesi • Rp <%= Number(ev.stats.revenue || 0).toLocaleString('id-ID') %>
           </span>
@@ -442,7 +471,7 @@
           <input type="radio" name="access_mode" value="voucher_only" <%= curAccessMode === 'voucher_only' ? 'checked' : '' %> onchange="onAccessModeChange()" />
           🎟️ Mode Wajib E-Voucher
         </span>
-        <span class="access-mode-desc">Tamu <strong>wajib</strong> memasukkan kode E-Voucher tanpa bayar. Paket &amp; jatah cetak otomatis terkunci sesuai kode voucher.</span>
+        <span class="access-mode-desc">Tamu <strong>wajib</strong> scan/input 1 atau banyak E-Voucher di awal (mis. 3 voucher = 6 Strip / 3 Koran). Tanpa add-on cetak ulang di Result.</span>
       </label>
 
       <label class="access-mode-card is-free">
@@ -450,7 +479,7 @@
           <input type="radio" name="access_mode" value="free" <%= curAccessMode === 'free' ? 'checked' : '' %> onchange="onAccessModeChange()" />
           🎉 Mode Gratis (Tanpa Voucher)
         </span>
-        <span class="access-mode-desc">Semua tamu langsung masuk sesi foto tanpa pembayaran, tanpa ACC operator, dan tanpa input kode voucher.</span>
+        <span class="access-mode-desc">Tamu langsung masuk sesi tanpa bayar &amp; tanpa voucher. Input jumlah cetak penuh di awal (tanpa add-on cetak ulang di Result).</span>
       </label>
     </div>
 
@@ -464,8 +493,42 @@
         </select>
       </div>
       <div class="cms-field">
-        <label for="ev-max-qty">Batas Maksimal Cetak per Sesi (1–10 lembar = 2–20 Strip 4R)</label>
-        <input type="number" id="ev-max-qty" name="max_print_qty" min="1" max="10" value="<%= formEvent.operational.max_print_qty %>" />
+        <label for="ev-max-qty">Batas Maksimal Cetak per Sesi (1–50 lembar = 2–100 Strip 4R)</label>
+        <input type="number" id="ev-max-qty" name="max_print_qty" min="1" max="50" value="<%= formEvent.operational.max_print_qty %>" />
+      </div>
+    </div>
+
+    <!-- PENGATURAN MULTI-VOUCHER & SCANNER QR VOUCHER -->
+    <div class="voucher-ops-box" id="voucher-ops-box">
+      <div class="voucher-ops-title">
+        <i class="ri-qr-scan-2-line"></i> Pengaturan E-Voucher, Multi-Kode &amp; Kamera Scanner QR di Tablet
+      </div>
+      <div class="cms-grid-3" style="align-items:end;">
+        <label class="cms-check-row" id="row-allow-vouchers" style="margin-bottom:0;">
+          <input type="checkbox" id="chk-allow-vouchers" name="allow_vouchers" value="1" <%= formEvent.operational.allow_vouchers ? 'checked' : '' %> onchange="onVoucherOptionChange()" />
+          <div>
+            <span>Izinkan Input Voucher</span>
+            <span class="cms-check-sub">Otomatis aktif di Mode Wajib E-Voucher</span>
+          </div>
+        </label>
+
+        <label class="cms-check-row" id="row-allow-multi-voucher" style="margin-bottom:0;">
+          <input type="checkbox" id="chk-allow-multi-voucher" name="allow_multi_voucher" value="1" <%= formEvent.operational.allow_multi_voucher !== false ? 'checked' : '' %> onchange="updateSmartFlowPreview()" />
+          <div>
+            <span>Multi-Voucher dalam 1 Sesi</span>
+            <span class="cms-check-sub">Mis. 3 orang = 3 voucher → 6 Strip / 3 Koran</span>
+          </div>
+        </label>
+
+        <div class="cms-field" style="margin-bottom:0;" id="row-voucher-scanner">
+          <label for="ev-voucher-scanner">Sumber Kamera Scan QR Voucher</label>
+          <select id="ev-voucher-scanner" name="voucher_scanner_source" onchange="updateSmartFlowPreview()">
+            <option value="off" <%= (formEvent.operational.voucher_scanner_source || 'off') === 'off' ? 'selected' : '' %>>⌨️ Nonaktif (Input Kode Manual Saja)</option>
+            <option value="tablet_front" <%= formEvent.operational.voucher_scanner_source === 'tablet_front' ? 'selected' : '' %>>📱 Kamera Depan Tablet (+ Manual)</option>
+            <option value="tablet_back" <%= formEvent.operational.voucher_scanner_source === 'tablet_back' ? 'selected' : '' %>>📷 Kamera Belakang Tablet (+ Manual)</option>
+            <option value="dslr" <%= formEvent.operational.voucher_scanner_source === 'dslr' ? 'selected' : '' %>>🎥 Kamera DSLR LiveView (+ Manual)</option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -474,20 +537,16 @@
         <input type="checkbox" name="sync_auto_print_mode" value="1" <%= formEvent.operational.sync_auto_print_mode ? 'checked' : '' %> />
         <span>Otomatis Sinkron Auto-Print Epson</span>
       </label>
-      <label class="cms-check-row" id="row-allow-vouchers">
-        <input type="checkbox" id="chk-allow-vouchers" name="allow_vouchers" value="1" <%= formEvent.operational.allow_vouchers ? 'checked' : '' %> />
-        <span>Izinkan Input Voucher</span>
+      <label class="cms-check-row" id="row-allow-addon">
+        <input type="checkbox" id="chk-allow-addon" name="allow_addon_reprint" value="1" <%= formEvent.operational.allow_addon_reprint ? 'checked' : '' %> />
+        <div>
+          <span>Izinkan Cetak Tambahan (Result)</span>
+          <span class="cms-check-sub" id="addon-mode-hint">Otomatis nonaktif di Mode Gratis &amp; Wajib E-Voucher</span>
+        </div>
       </label>
       <label class="cms-check-row">
-        <input type="checkbox" name="allow_addon_reprint" value="1" <%= formEvent.operational.allow_addon_reprint ? 'checked' : '' %> />
-        <span>Izinkan Cetak Tambahan</span>
-      </label>
-    </div>
-
-    <div style="margin-bottom:12px;">
-      <label class="cms-check-row" style="display:inline-flex;">
         <input type="checkbox" id="chk-custom-price" name="use_custom_prices" value="1" <%= formEvent.operational.use_custom_prices ? 'checked' : '' %> onchange="toggleCustomPriceBox()" />
-        <span>Gunakan Harga Khusus Event (Override Harga Global)</span>
+        <span>Gunakan Harga Khusus Event</span>
       </label>
     </div>
 
@@ -995,22 +1054,64 @@
     return checked ? checked.value : 'paid';
   }
 
+  function onVoucherOptionChange() {
+    const mode = getSelectedAccessMode();
+    const allowV = mode === 'voucher_only' || (mode === 'paid' && document.getElementById('chk-allow-vouchers')?.checked);
+    const rowMulti = document.getElementById('row-allow-multi-voucher');
+    const rowScanner = document.getElementById('row-voucher-scanner');
+    if (rowMulti) {
+      rowMulti.style.opacity = allowV ? '1' : '0.45';
+      rowMulti.style.pointerEvents = allowV ? 'auto' : 'none';
+    }
+    if (rowScanner) {
+      rowScanner.style.opacity = allowV ? '1' : '0.45';
+      rowScanner.style.pointerEvents = allowV ? 'auto' : 'none';
+    }
+    updateSmartFlowPreview();
+  }
+
   function onAccessModeChange() {
     const mode = getSelectedAccessMode();
     const chkAllowV = document.getElementById('chk-allow-vouchers');
     const rowAllowV = document.getElementById('row-allow-vouchers');
+    const chkAddon = document.getElementById('chk-allow-addon');
+    const rowAddon = document.getElementById('row-allow-addon');
+    const addonHint = document.getElementById('addon-mode-hint');
+    const voucherBox = document.getElementById('voucher-ops-box');
+
     if (chkAllowV && rowAllowV) {
       if (mode === 'voucher_only') {
         chkAllowV.checked = true;
-        rowAllowV.style.opacity = '0.75';
+        rowAllowV.style.opacity = '0.78';
+        rowAllowV.style.pointerEvents = 'none';
       } else if (mode === 'free') {
         chkAllowV.checked = false;
-        rowAllowV.style.opacity = '0.5';
+        rowAllowV.style.opacity = '0.45';
+        rowAllowV.style.pointerEvents = 'none';
       } else {
         rowAllowV.style.opacity = '1';
+        rowAllowV.style.pointerEvents = 'auto';
       }
     }
-    updateSmartFlowPreview();
+
+    if (voucherBox) {
+      voucherBox.style.opacity = mode === 'free' ? '0.52' : '1';
+    }
+
+    if (chkAddon && rowAddon) {
+      if (mode === 'free' || mode === 'voucher_only') {
+        chkAddon.checked = false;
+        rowAddon.style.opacity = '0.52';
+        rowAddon.style.pointerEvents = 'none';
+        if (addonHint) addonHint.textContent = 'Dinonaktifkan otomatis — input jumlah/voucher penuh di awal sesi';
+      } else {
+        rowAddon.style.opacity = '1';
+        rowAddon.style.pointerEvents = 'auto';
+        if (addonHint) addonHint.textContent = 'Tampilkan tombol Cetak Tambahan berbayar di halaman Result';
+      }
+    }
+
+    onVoucherOptionChange();
   }
 
   function toggleCustomPriceBox() {
@@ -1042,6 +1143,8 @@
     const accessMode = getSelectedAccessMode();
     const isFree = accessMode === 'free';
     const isVoucherOnly = accessMode === 'voucher_only';
+    const allowMulti = document.getElementById('chk-allow-multi-voucher')?.checked;
+    const scannerSrc = document.getElementById('ev-voucher-scanner')?.value || 'off';
     const framesMode = document.getElementById('frames-mode-select').value;
 
     let stripCount = GLOBAL_STRIP_COUNT;
@@ -1055,17 +1158,27 @@
     const outEl = document.getElementById('smart-flow-steps-text');
     if (!outEl) return;
 
+    const scanTag =
+      scannerSrc === 'dslr'
+        ? 'Scan QR DSLR / Manual'
+        : scannerSrc === 'tablet_front'
+          ? 'Scan QR Cam Depan / Manual'
+          : scannerSrc === 'tablet_back'
+            ? 'Scan QR Cam Belakang / Manual'
+            : 'Input Manual';
+
     if (isVoucherOnly) {
+      const multiTag = allowMulti ? 'Multi-Voucher (mis. 3 kode = 6 Strip / 3 Koran)' : '1 Voucher';
       outEl.textContent = pkg === 'both'
-        ? 'Home → Input Kode E-Voucher → Pilih Paket (sesuai izin voucher) → Pilih Frame (jika >1) → Kamera (Qty dikunci sesuai voucher, 0 bayar)'
-        : `Home → Input Kode E-Voucher (${pkg === 'news' ? 'Newspaper' : 'Strip'}) → Pilih Frame (jika >1) → Kamera (Qty dikunci sesuai voucher, 0 bayar)`;
+        ? `Home → ${scanTag} (${multiTag}) → Pilih Paket → Pilih Frame (jika >1) → Kamera (Notif Siapkan Kertas ke Operator, Tanpa Add-on di Result)`
+        : `Home → ${scanTag} (${multiTag}, ${pkg === 'news' ? 'Newspaper' : 'Strip'}) → Pilih Frame (jika >1) → Kamera (Notif Siapkan Kertas ke Operator, Tanpa Add-on di Result)`;
       return;
     }
 
     if (pkg === 'both') {
       outEl.textContent = isFree
-        ? 'Home → Pilih Paket (Strip kelipatan 2 / News) → Jika 1 desain langsung Kamera, jika >1 pilih Frame → Kamera (Gratis)'
-        : 'Home → Pilih Paket → (Opsional Voucher, Qty bebas) → Pilih Frame (jika >1) → Pembayaran QRIS → Kamera';
+        ? 'Home → Pilih Paket (Strip kelipatan 2 / News) → Pilih Frame & Qty di awal → Kamera (Gratis, Tanpa Add-on di Result)'
+        : `Home → Pilih Paket → (Opsional Voucher: ${scanTag}, Qty bebas) → Pilih Frame (jika >1) → Pembayaran QRIS → Kamera`;
       return;
     }
 
@@ -1074,11 +1187,11 @@
 
     if (count === 1) {
       outEl.textContent = isFree
-        ? `Home → LANGSUNG KAMERA (${label} 1 desain & Gratis — Skip Paket, Frame, & ACC)`
-        : `Home → Qty & Pembayaran QRIS (${label} 1 desain — Skip Paket & Pilih Frame) → Kamera`;
+        ? `Home → Atur Qty & Konfirmasi (${label} 1 desain & Gratis, Tanpa Add-on di Result) → Kamera`
+        : `Home → Qty, Voucher (${scanTag}) & Pembayaran QRIS (${label} 1 desain) → Kamera`;
     } else {
       outEl.textContent = isFree
-        ? `Home → Pilih Frame ${label} (${count} desain) → LANGSUNG KAMERA (Gratis, Skip Paket & ACC)`
+        ? `Home → Pilih Frame ${label} (${count} desain) & Qty di awal → Kamera (Gratis, Tanpa Add-on di Result)`
         : `Home → Pilih Frame ${label} (${count} desain) → Pembayaran QRIS → Kamera`;
     }
   }

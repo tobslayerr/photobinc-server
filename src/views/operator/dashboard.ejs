@@ -64,10 +64,64 @@
     }
     .header-cyan { background: #e0f7fa; }
     .header-pink { background: #ffe4e1; }
+    .header-purple { background: #ede9fe; }
     .op-title { margin: 0; font-family: 'Permanent Marker', cursive; font-size: 26px; text-transform: uppercase; color: #111; display: flex; align-items: center; gap: 10px; }
     .op-status { background: #111; color: #fff; border: 2px solid #111; padding: 8px 16px; font-family: 'Permanent Marker', cursive; font-size: 17px; border-radius: 8px; letter-spacing: 1px; }
     .status-red { color: #ff99c8; }
     .status-cyan { color: #90dbf4; }
+    .status-yellow { color: #fde047; }
+
+    /* ===================================================================== */
+    /* BANNER NOTIFIKASI "SIAPKAN KERTAS" (SESI BARU SEDANG BERFOTO)         */
+    /* ===================================================================== */
+    .prep-alert-wrap {
+      display: none;
+      background: #fffbeb; border: 4px solid #111; border-radius: 14px;
+      box-shadow: 7px 7px 0 #f59e0b; padding: 16px 20px; margin-bottom: 22px;
+    }
+    .prep-alert-wrap.is-visible { display: block; }
+    .prep-alert-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin-bottom: 12px; padding-bottom: 10px; border-bottom: 2px dashed #f59e0b;
+    }
+    .prep-alert-title {
+      font-family: 'Permanent Marker', cursive; font-size: 21px; margin: 0; color: #92400e;
+      display: flex; align-items: center; gap: 9px;
+    }
+    .prep-alert-badge {
+      font-family: sans-serif; font-size: 12px; font-weight: 900;
+      background: #111; color: #fde047; padding: 4px 12px; border-radius: 99px;
+    }
+    .prep-list {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px;
+    }
+    .prep-card {
+      background: #ffffff; border: 3px solid #111; border-radius: 11px;
+      padding: 12px 14px; box-shadow: 4px 4px 0 #111;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .prep-card.is-fresh {
+      background: #fef9c3; animation: pulseBorder 1.15s ease-in-out infinite;
+    }
+    .prep-card-top {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-family: sans-serif; font-size: 12px; font-weight: 900; color: #334155;
+    }
+    .prep-paper-big {
+      font-family: 'Permanent Marker', cursive; font-size: 19px; color: #111; line-height: 1.2;
+    }
+    .prep-paper-strip { color: #be185d; }
+    .prep-paper-news { color: #0369a1; }
+    .prep-meta-row {
+      font-family: sans-serif; font-size: 12px; font-weight: 700; color: #475569;
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    }
+    .prep-tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: #f1f5f9; border: 1.5px solid #111; border-radius: 99px;
+      padding: 2px 8px; font-size: 11px; font-weight: 800; color: #0f172a;
+    }
+    .prep-tag-voucher { background: #dcfce7; color: #166534; }
 
     /* ===================================================================== */
     /* BANNER ALARM LIVE OPERATOR (PERINGATAN KERTAS & PROGRES AUTO-PRINT)   */
@@ -104,6 +158,62 @@
       font-family: sans-serif; font-size: 13.5px; font-weight: 800; margin: 0; line-height: 1.45;
     }
     .live-alert-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+    /* ===================================================================== */
+    /* PANEL PANTAUAN UPLOAD GALERI QR (BACKGROUND SYNC MONITOR)             */
+    /* ===================================================================== */
+    .upload-mon-panel {
+      background: #fff; border: 4px solid #111; border-radius: 12px;
+      box-shadow: 6px 6px 0 #6366f1; padding: 16px 20px; margin-bottom: 24px;
+    }
+    .upload-mon-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px dashed #cbd5e1;
+    }
+    .upload-mon-title {
+      font-family: 'Permanent Marker', cursive; font-size: 18px; margin: 0; color: #111;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .upload-mon-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px;
+    }
+    .upload-mon-item {
+      border: 2.5px solid #111; border-radius: 10px; padding: 10px 12px;
+      background: #f8fafc; font-family: sans-serif; display: flex; flex-direction: column; gap: 6px;
+    }
+    .upload-mon-item.is-uploading { background: #eff6ff; border-color: #2563eb; }
+    .upload-mon-item.is-stalled { background: #fef2f2; border-color: #dc2626; box-shadow: 3px 3px 0 #dc2626; }
+    .upload-mon-item.is-done { background: #f0fdf4; border-color: #16a34a; }
+    .upload-mon-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 800; color: #0f172a;
+    }
+    .upload-bar-track {
+      width: 100%; height: 8px; background: #e2e8f0; border: 1.5px solid #111; border-radius: 99px; overflow: hidden;
+    }
+    .upload-bar-fill {
+      height: 100%; background: #3b82f6; transition: width 0.25s ease;
+    }
+    .upload-mon-item.is-done .upload-bar-fill { background: #22c55e; }
+    .upload-mon-item.is-stalled .upload-bar-fill { background: #ef4444; }
+    .upload-mon-foot {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 700; color: #475569;
+    }
+    .upload-mon-link {
+      font-size: 11px; font-weight: 900; color: #1d4ed8; text-decoration: none;
+      padding: 2px 7px; border: 1.5px solid #111; border-radius: 6px; background: #fff;
+    }
+
+    /* Badge Upload QR per Kartu Cetak */
+    .qr-upload-strip {
+      font-family: sans-serif; font-size: 11px; font-weight: 800;
+      border: 2px solid #111; border-radius: 8px; padding: 5px 9px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .qr-up-uploading { background: #eff6ff; color: #1d4ed8; }
+    .qr-up-stalled { background: #fee2e2; color: #b91c1c; }
+    .qr-up-done { background: #dcfce7; color: #166534; }
 
     /* ===================================================================== */
     /* PANEL KONTROL 3 MODE AUTO-PRINT EPSON L1100                           */
@@ -326,7 +436,7 @@
     /* Auto-Print Status Strip per Kartu */
     .ap-job-status-box {
       font-family: sans-serif; font-size: 11.5px; font-weight: 800;
-      border: 2px solid #111; border-radius: 8px; padding: 7px 10px; margin-bottom: 10px;
+      border: 2px solid #111; border-radius: 8px; padding: 7px 10px; margin-bottom: 8px;
       display: flex; flex-direction: column; gap: 4px; text-align: left;
     }
     .ap-job-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -432,6 +542,15 @@
       </div>
     </div>
 
+    <!-- NOTIFIKASI "SIAPKAN KERTAS" SAAT SESI BARU MULAI BERFOTO / INPUT VOUCHER -->
+    <div class="prep-alert-wrap" id="prep-alert-wrap">
+      <div class="prep-alert-head">
+        <h2 class="prep-alert-title"><i class="ri-camera-lens-fill"></i> SIAPKAN KERTAS — SESI BARU SEDANG BERFOTO!</h2>
+        <span class="prep-alert-badge" id="prep-alert-count">0 Sesi Aktif</span>
+      </div>
+      <div class="prep-list" id="prep-list-container"></div>
+    </div>
+
     <!-- BANNER ALARM LIVE PERINGATAN KERTAS / PROGRES AUTO-PRINT / MODE SKIP -->
     <div class="live-alert-banner" id="live-alert-banner">
       <div class="live-alert-main">
@@ -442,6 +561,15 @@
         </div>
       </div>
       <div class="live-alert-actions" id="live-alert-actions"></div>
+    </div>
+
+    <!-- PANEL PANTAUAN UPLOAD GALERI QR (BACKGROUND UPLOAD MONITOR) -->
+    <div class="upload-mon-panel" id="upload-mon-panel" style="display:none;">
+      <div class="upload-mon-head">
+        <h2 class="upload-mon-title"><i class="ri-cloud-windy-fill" style="color:#4f46e5;"></i> PANTAUAN UPLOAD GALERI QR (BACKGROUND)</h2>
+        <span class="ap-sync-badge" id="upload-mon-badge">0 Sedang Upload</span>
+      </div>
+      <div class="upload-mon-grid" id="upload-mon-grid"></div>
     </div>
 
     <div class="op-header header-cyan">
@@ -664,6 +792,8 @@
     // =========================================================================
     let soundEnabled = localStorage.getItem('pb_op_sound_enabled') !== '0';
     let lastAlertVoiceKey = '';
+    const seenPrepOrderIds = new Set();
+    let hasLoadedPrepOnce = false;
 
     function renderSoundToggleUI() {
       const btn = document.getElementById('btn-sound-toggle');
@@ -692,14 +822,16 @@
         const ctx = new AudioCtx();
         const notes = type === 'paper'
           ? [880, 1175, 880, 1175]
-          : type === 'error'
-            ? [420, 320, 420]
-            : [740, 988];
+          : type === 'prep'
+            ? [659, 880, 1046]
+            : type === 'error'
+              ? [420, 320, 420]
+              : [740, 988];
 
         notes.forEach((freq, idx) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-          osc.type = type === 'paper' ? 'triangle' : 'sine';
+          osc.type = type === 'paper' || type === 'prep' ? 'triangle' : 'sine';
           osc.frequency.value = freq;
           gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.16);
           gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + idx * 0.16 + 0.02);
@@ -727,11 +859,150 @@
       soundEnabled = true;
       try { localStorage.setItem('pb_op_sound_enabled', '1'); } catch (_) {}
       renderSoundToggleUI();
-      playBeepPattern('paper');
-      speakIndonesian('Tes alarm operator aktif. Siapkan kertas newspaper A empat sebanyak dua lembar, masukkan ke printer.');
+      playBeepPattern('prep');
+      speakIndonesian('Tes alarm operator aktif. Sesi baru dimulai, siapkan kertas empat R strip sebanyak tiga lembar.');
     }
 
     renderSoundToggleUI();
+
+    // =========================================================================
+    // NOTIFIKASI "SIAPKAN KERTAS" (SESI BARU SEDANG BERFOTO)
+    // =========================================================================
+    let lastPrepSig = null;
+
+    function updatePrepSessionsUI(prepList) {
+      const wrap = document.getElementById('prep-alert-wrap');
+      const countEl = document.getElementById('prep-alert-count');
+      const container = document.getElementById('prep-list-container');
+      if (!wrap || !container) return;
+
+      const list = Array.isArray(prepList) ? prepList : [];
+
+      // Deteksi sesi baru masuk -> bunyikan suara notif + pengumuman kertas
+      const newlyArrived = [];
+      for (const s of list) {
+        if (!seenPrepOrderIds.has(s.order_id)) {
+          seenPrepOrderIds.add(s.order_id);
+          if (hasLoadedPrepOnce || (Number(s.age_sec || 0) <= 60)) {
+            newlyArrived.push(s);
+          }
+        }
+      }
+      hasLoadedPrepOnce = true;
+
+      if (newlyArrived.length > 0) {
+        const newest = newlyArrived[0];
+        const qtyNum = Math.max(1, parseInt(newest.print_qty || 1, 10));
+        const paperSpoken = newest.is_strip
+          ? `kertas empat R strip sebanyak ${qtyNum} lembar untuk ${qtyNum * 2} strip`
+          : `kertas newspaper A empat sebanyak ${qtyNum} lembar`;
+        playBeepPattern('prep');
+        speakIndonesian(`Sesi foto baru dimulai. Siapkan ${paperSpoken}.`);
+      }
+
+      const sig = list.map(s => `${s.order_id}|${s.print_qty}|${s.voucher_count}|${s.age_sec < 90 ? 1 : 0}`).join(';;');
+      if (sig === lastPrepSig) return;
+      lastPrepSig = sig;
+
+      if (list.length === 0) {
+        wrap.classList.remove('is-visible');
+        container.innerHTML = '';
+        return;
+      }
+
+      wrap.classList.add('is-visible');
+      if (countEl) countEl.textContent = `${list.length} Sesi Sedang Berfoto`;
+
+      container.innerHTML = list.map(s => {
+        const isFresh = Number(s.age_sec || 0) <= 120;
+        const paperCls = s.is_strip ? 'prep-paper-strip' : 'prep-paper-news';
+        const paperShort = s.is_strip ? 'KERTAS 4R STRIP' : 'KERTAS A4 NEWSPAPER';
+        const voucherInfo = s.voucher_count > 0
+          ? `<span class="prep-tag prep-tag-voucher"><i class="ri-ticket-2-fill"></i> ${s.voucher_count} Voucher${s.voucher_code ? `: ${escHtml(s.voucher_code)}` : ''}</span>`
+          : `<span class="prep-tag"><i class="ri-checkbox-circle-fill"></i> ${escHtml(String(s.payment_method || 'LUNAS').toUpperCase())}</span>`;
+        const ageMin = Math.floor(Number(s.age_sec || 0) / 60);
+        const ageLabel = ageMin < 1 ? 'Baru mulai' : `${ageMin} mnt lalu`;
+
+        return `
+          <div class="prep-card ${isFresh ? 'is-fresh' : ''}">
+            <div class="prep-card-top">
+              <span>#${escHtml(s.order_id)}</span>
+              <span><i class="ri-time-line"></i> ${ageLabel}</span>
+            </div>
+            <div class="prep-paper-big ${paperCls}">
+              <i class="${s.is_strip ? 'ri-gallery-view-2' : 'ri-newspaper-line'}"></i>
+              SIAPKAN ${escHtml(s.qty_label)} — ${paperShort}
+            </div>
+            <div class="prep-meta-row">
+              ${voucherInfo}
+              ${s.event_name ? `<span class="prep-tag"><i class="ri-sparkling-fill"></i> ${escHtml(s.event_name)}</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // PANTAUAN UPLOAD GALERI QR (BACKGROUND UPLOAD MONITOR)
+    // =========================================================================
+    let lastUploadMonSig = null;
+
+    function updateUploadMonitorsUI(monitors, pendingCount, stalledCount) {
+      const panel = document.getElementById('upload-mon-panel');
+      const grid = document.getElementById('upload-mon-grid');
+      const badge = document.getElementById('upload-mon-badge');
+      if (!panel || !grid || !badge) return;
+
+      const list = Array.isArray(monitors) ? monitors : [];
+      const sig = list.map(m => `${m.order_id}|${m.media_upload_status}|${m.uploaded_media_count}|${m.expected_media_count}|${m.is_upload_stalled ? 1 : 0}|${m.print_done ? 1 : 0}`).join(';;');
+      if (sig === lastUploadMonSig) return;
+      lastUploadMonSig = sig;
+
+      if (list.length === 0) {
+        panel.style.display = 'none';
+        return;
+      }
+
+      panel.style.display = 'block';
+      badge.classList.remove('is-saving', 'is-err');
+      if (stalledCount > 0) {
+        badge.classList.add('is-err');
+        badge.innerHTML = `<i class="ri-wifi-off-line"></i> ${stalledCount} Upload Tertunda (Cek Internet Tablet)`;
+      } else if (pendingCount > 0) {
+        badge.classList.add('is-saving');
+        badge.innerHTML = `<i class="ri-upload-cloud-2-line"></i> ${pendingCount} Sesi Sedang Upload QR`;
+      } else {
+        badge.innerHTML = `<i class="ri-check-double-line"></i> Semua Galeri QR Lengkap`;
+      }
+
+      grid.innerHTML = list.map(m => {
+        const isDone = m.media_upload_status === 'completed';
+        const isStalled = Boolean(m.is_upload_stalled);
+        const cardCls = isDone ? 'is-done' : (isStalled ? 'is-stalled' : 'is-uploading');
+        const statusTxt = isDone
+          ? `✅ Lengkap (${m.uploaded_media_count} file)`
+          : isStalled
+            ? `⚠️ Tertunda ${Math.floor((m.upload_stalled_sec || 0) / 60)}m — Menunggu Reconnect Tablet`
+            : `☁️ Mengunggah ${m.uploaded_media_count}/${Math.max(m.expected_media_count || 1, m.uploaded_media_count)} (${m.upload_percent}%)`;
+
+        return `
+          <div class="upload-mon-item ${cardCls}">
+            <div class="upload-mon-row">
+              <span>#${escHtml(m.order_id)}</span>
+              <span>${m.print_done ? '🖨️ Sudah Cetak' : '⏳ Antre Cetak'}</span>
+            </div>
+            <div style="font-size:11.5px; font-weight:800;">${statusTxt}</div>
+            <div class="upload-bar-track">
+              <div class="upload-bar-fill" style="width:${Math.max(4, Math.min(100, m.upload_percent || 0))}%;"></div>
+            </div>
+            <div class="upload-mon-foot">
+              <span>${escHtml(m.qty_label)}</span>
+              <a href="${escHtml(m.media_link)}" target="_blank" class="upload-mon-link"><i class="ri-external-link-line"></i> Cek Galeri QR</a>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
 
     // =========================================================================
     // MANAJEMEN 3 MODE PRINTER & KALIBRASI MARGIN (SINKRON MONGODB <-> PYTHON)
@@ -1379,7 +1650,7 @@
         const container = document.getElementById('op-payment-container');
 
         const list = (data.success && Array.isArray(data.data)) ? data.data : [];
-        const sig = list.map(i => `${i.order_id}|${i.amount}|${i.print_qty || 1}|${i.is_addon ? 1 : 0}`).join(';;');
+        const sig = list.map(i => `${i.order_id}|${i.amount}|${i.print_qty || 1}|${i.is_addon ? 1 : 0}|${i.voucher_count || 0}`).join(';;');
         if (sig === lastPaymentSig) return;
         lastPaymentSig = sig;
 
@@ -1395,11 +1666,14 @@
             const amount = parseInt(item.amount || 0, 10);
             const discount = parseInt(item.discount_amount || 0, 10);
             const originalAmt = parseInt(item.original_amount || amount, 10);
+            const vLabel = item.voucher_count > 1
+              ? `${item.voucher_count} Voucher (${item.voucher_code})`
+              : item.voucher_code;
 
             const voucherHtml = (item.voucher_code && discount > 0)
               ? `<div class="op-price-meta">
                    Subtotal: <span style="text-decoration:line-through;">Rp ${originalAmt.toLocaleString('id-ID')}</span><br/>
-                   <span class="op-voucher-pill"><i class="ri-coupon-3-fill"></i> ${escHtml(item.voucher_code)} (−Rp ${discount.toLocaleString('id-ID')})</span>
+                   <span class="op-voucher-pill"><i class="ri-coupon-3-fill"></i> ${escHtml(vLabel)} (−Rp ${discount.toLocaleString('id-ID')})</span>
                  </div>`
               : (item.unit_price && qty > 1
                   ? `<div class="op-price-meta">${qty} × Rp ${parseInt(item.unit_price, 10).toLocaleString('id-ID')}</div>`
@@ -1446,15 +1720,22 @@
         body: JSON.stringify({ order_id: orderId, payment_method: method })
       });
 
-      if (res.ok && !isSkipModeActive()) {
-        const qtyNum = Math.max(1, parseInt(printQty || 1, 10));
-        const paperSpoken = isStrip ? 'kertas empat R strip' : 'kertas newspaper A empat';
-        playBeepPattern('paper');
-        speakIndonesian(`Pembayaran diterima. Siapkan ${paperSpoken} sebanyak ${qtyNum} lembar, masukkan ke printer.`);
+      if (res.ok) {
+        seenPrepOrderIds.add(orderId);
+        if (!isSkipModeActive()) {
+          const qtyNum = Math.max(1, parseInt(printQty || 1, 10));
+          const paperSpoken = isStrip
+            ? `kertas empat R strip sebanyak ${qtyNum} lembar untuk ${qtyNum * 2} strip`
+            : `kertas newspaper A empat sebanyak ${qtyNum} lembar`;
+          playBeepPattern('paper');
+          speakIndonesian(`Pembayaran diterima. Siapkan ${paperSpoken}, masukkan ke printer.`);
+        }
       }
 
       lastPaymentSig = null;
+      lastPrepSig = null;
       fetchPayments();
+      fetchQueue();
     }
 
     async function rejectPayment(orderId) {
@@ -1495,6 +1776,34 @@
             ${qrBadge}
           </div>
           ${errLine}
+        </div>
+      `;
+    }
+
+    function renderQrUploadStripHtml(item) {
+      const st = item.media_upload_status || 'completed';
+      const up = Number(item.uploaded_media_count || 0);
+      const exp = Math.max(up, Number(item.expected_media_count || 0));
+      if (st === 'completed') {
+        return `
+          <div class="qr-upload-strip qr-up-done">
+            <span><i class="ri-cloud-fill"></i> Galeri QR Lengkap (${up} file)</span>
+            <a href="${escHtml(item.media_link || '#')}" target="_blank" style="color:#166534; font-weight:900;">Buka ↗</a>
+          </div>
+        `;
+      }
+      if (item.is_upload_stalled) {
+        return `
+          <div class="qr-upload-strip qr-up-stalled">
+            <span><i class="ri-wifi-off-line"></i> Upload QR Tertunda (${up}/${exp || '?'})</span>
+            <span>Auto-Retry</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="qr-upload-strip qr-up-uploading">
+          <span><i class="ri-upload-cloud-2-line"></i> Upload QR Background (${up}/${exp || '?'})</span>
+          <span>${Number(item.upload_percent || 0)}%</span>
         </div>
       `;
     }
@@ -1560,13 +1869,19 @@
               renderSkipAutoPrintUI();
             }
           }
+          updatePrepSessionsUI(data.meta.active_prep_sessions || []);
+          updateUploadMonitorsUI(
+            data.meta.upload_monitors || [],
+            Number(data.meta.pending_uploads_count || 0),
+            Number(data.meta.stalled_uploads_count || 0)
+          );
           updateLiveAlertBanner(data.meta);
         }
 
         const list = (data.success && Array.isArray(data.data)) ? data.data : [];
         const sig = list.map(i => {
           const st = Array.isArray(i.printed_steps) ? i.printed_steps.map(v => v ? '1' : '0').join('') : '';
-          return `${i.order_id}|${i.print_url}|${i.print_qty || 1}|${i.printed_count || 0}|${st}|${i.auto_print_state || ''}|${i.auto_print_current_copy || 0}|${i.qr_released ? 1 : 0}|${i.auto_print_error || ''}`;
+          return `${i.order_id}|${i.print_url}|${i.print_qty || 1}|${i.printed_count || 0}|${st}|${i.auto_print_state || ''}|${i.auto_print_current_copy || 0}|${i.qr_released ? 1 : 0}|${i.auto_print_error || ''}|${i.media_upload_status || ''}|${i.uploaded_media_count || 0}|${i.is_upload_stalled ? 1 : 0}`;
         }).join(';;');
 
         if (sig === lastQueueSig) return;
@@ -1588,6 +1903,7 @@
             const qtyLabel = item.qty_label || (qty + ' Lembar');
             const stepsHtml = renderPrintStepsHtml(item);
             const apStatusHtml = renderAutoPrintBadgeHtml(item);
+            const qrUploadHtml = renderQrUploadStripHtml(item);
             const st = item.auto_print_state || 'none';
             const needsPaper = st === 'waiting_paper' || item.needs_paper_prompt;
 
@@ -1621,6 +1937,7 @@
                   </div>
                   <div><span class="op-frame-badge">${escHtml(item.frame_info)}</span></div>
                   ${apStatusHtml}
+                  ${qrUploadHtml}
                   ${stepsHtml}
                   <div class="btn-group-vertical">
                     ${(showRequeue || showBypassQr || showSkipBtn) ? `

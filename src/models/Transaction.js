@@ -30,11 +30,13 @@ const transactionSchema = new mongoose.Schema(
     package_name: { type: String, required: true },
     frame_info: { type: String, default: '' },
 
-    // Rincian harga & voucher sesuai jumlah cetakan
+    // Rincian harga & voucher sesuai jumlah cetakan (mendukung 1 atau banyak kode voucher per sesi)
     unit_price: { type: Number, default: 0 },
     original_amount: { type: Number, default: 0 }, // unit_price * print_qty
-    discount_amount: { type: Number, default: 0 }, // potongan voucher (1x diskon / 1 lembar gratis)
-    voucher_code: { type: String, default: '' },
+    discount_amount: { type: Number, default: 0 }, // potongan voucher
+    voucher_code: { type: String, default: '' }, // ringkasan string, mis. "WED-A1, WED-B2"
+    voucher_codes: { type: [String], default: [] }, // daftar kode voucher yang dipakai di sesi ini
+    voucher_count: { type: Number, default: 0, min: 0 },
     amount: { type: Number, required: true, default: 0 }, // total akhir yang dibayar
 
     status: {
@@ -50,18 +52,20 @@ const transactionSchema = new mongoose.Schema(
     print_file_id: { type: String, default: '' },
     print_storage_account_id: { type: String, default: 'primary' },
 
-    // Pelacakan upload background (Print-First flow agar halaman download QR bisa auto-sync)
+    // Pelacakan upload background (Print-First flow + pantauan progres upload QR di Operator Dashboard)
     media_upload_status: {
       type: String,
       enum: ['pending', 'uploading', 'completed'],
       default: 'completed',
+      index: true,
     },
+    media_upload_updated_at: { type: Date, default: null },
     expected_media_count: { type: Number, default: 0, min: 0 },
 
-    // Pelacakan jumlah & progres cetakan operator
-    print_qty: { type: Number, default: 1, min: 1, max: 10 }, // jumlah lembar cetak (1-10)
+    // Pelacakan jumlah & progres cetakan operator (mendukung akumulasi multi-voucher hingga 100 lembar)
+    print_qty: { type: Number, default: 1, min: 1, max: 100 }, // jumlah lembar kertas (1 lbr 4R = 2 Strip)
     printed_count: { type: Number, default: 0, min: 0 }, // jumlah lembar yang sudah selesai dicetak
-    printed_steps: { type: [Boolean], default: [] }, // status per cetakan, mis. [true, false] = cetakan ke-1 selesai, ke-2 belum
+    printed_steps: { type: [Boolean], default: [] }, // status per cetakan
     print_status: { type: Number, default: 0 }, // 0 = antre / cetak sebagian, 1 = semua cetakan selesai
 
     // =========================================================================
@@ -112,7 +116,9 @@ const transactionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Index komposit untuk polling FIFO antrean cetak Python Bridge agar super cepat
+// Index komposit untuk polling FIFO antrean cetak Python Bridge, alert "Siapkan Kertas", & pantauan upload QR
 transactionSchema.index({ auto_print_state: 1, createdAt: 1 });
+transactionSchema.index({ status: 1, print_url: 1, createdAt: -1 });
+transactionSchema.index({ media_upload_status: 1, media_upload_updated_at: -1 });
 
 module.exports = mongoose.model('Transaction', transactionSchema);

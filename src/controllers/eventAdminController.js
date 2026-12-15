@@ -5,6 +5,7 @@ const Transaction = require('../models/Transaction');
 const {
   AVAILABLE_APP_FONTS,
   THEME_PRESETS,
+  resolveVoucherScannerSource,
   buildDefaultCanvasElements,
   getDefaultHomeScreen,
   getDefaultTabletTheme,
@@ -164,6 +165,8 @@ function buildEmptyDraft(setting) {
       max_print_qty: 10,
       custom_qris_url: '',
       allow_vouchers: true,
+      allow_multi_voucher: true,
+      voucher_scanner_source: resolveVoucherScannerSource(setting?.voucher_scanner_source, 'off'),
       allow_addon_reprint: true,
     },
     frames_config: {
@@ -207,15 +210,26 @@ exports.getEventsPage = async (req, res) => {
       };
     });
 
+    const globalScanner = resolveVoucherScannerSource(setting?.voucher_scanner_source, 'off');
+
     const enrichedEvents = events.map((ev) => {
-      const accessMode = resolveEventAccessMode(ev.operational || {});
+      const op = ev.operational || {};
+      const accessMode = resolveEventAccessMode(op);
+      const isFree = accessMode === 'free';
+      const isVoucherOnly = accessMode === 'voucher_only';
       return {
         ...ev,
         operational: {
-          ...(ev.operational || {}),
+          ...op,
           access_mode: accessMode,
-          free_mode: accessMode === 'free',
-          voucher_only_mode: accessMode === 'voucher_only',
+          free_mode: isFree,
+          voucher_only_mode: isVoucherOnly,
+          allow_multi_voucher: op.allow_multi_voucher !== false,
+          voucher_scanner_source: resolveVoucherScannerSource(
+            op.voucher_scanner_source,
+            globalScanner
+          ),
+          allow_addon_reprint: isFree || isVoucherOnly ? false : op.allow_addon_reprint !== false,
         },
         stats: statsMap[String(ev._id)] || { sessions: 0, revenue: 0 },
       };
@@ -237,17 +251,26 @@ exports.getEventsPage = async (req, res) => {
         mergedHome.canvas_elements = buildDefaultCanvasElements(mergedHome, mergedTheme);
       }
 
-      const accessMode = resolveEventAccessMode(editingEvent.operational || {});
+      const op = editingEvent.operational || {};
+      const accessMode = resolveEventAccessMode(op);
+      const isFree = accessMode === 'free';
+      const isVoucherOnly = accessMode === 'voucher_only';
 
       formEvent = {
         ...baseDraft,
         ...editingEvent,
         operational: {
           ...baseDraft.operational,
-          ...(editingEvent.operational || {}),
+          ...op,
           access_mode: accessMode,
-          free_mode: accessMode === 'free',
-          voucher_only_mode: accessMode === 'voucher_only',
+          free_mode: isFree,
+          voucher_only_mode: isVoucherOnly,
+          allow_multi_voucher: op.allow_multi_voucher !== false,
+          voucher_scanner_source: resolveVoucherScannerSource(
+            op.voucher_scanner_source,
+            globalScanner
+          ),
+          allow_addon_reprint: isFree || isVoucherOnly ? false : op.allow_addon_reprint !== false,
         },
         frames_config: { ...baseDraft.frames_config, ...(editingEvent.frames_config || {}) },
         home_screen: mergedHome,
@@ -327,6 +350,11 @@ exports.saveEventProfile = async (req, res) => {
     const isFreeMode = accessMode === 'free';
     const isVoucherOnlyMode = accessMode === 'voucher_only';
     const allowVouchers = isVoucherOnlyMode ? true : isFreeMode ? false : toBool(b.allow_vouchers);
+    const allowMultiVoucher = allowVouchers ? toBool(b.allow_multi_voucher) : false;
+    const voucherScannerSource = resolveVoucherScannerSource(b.voucher_scanner_source, 'off');
+    // Event Gratis & Wajib E-Voucher: sembunyikan Add-on di halaman Result (input cetak penuh di awal)
+    const allowAddonReprint =
+      isFreeMode || isVoucherOnlyMode ? false : toBool(b.allow_addon_reprint);
 
     const uniqueSlug = await ensureUniqueSlug(b.slug || name, eventId || null);
 
@@ -367,10 +395,12 @@ exports.saveEventProfile = async (req, res) => {
         price_news: Math.max(0, toInt(b.price_news, 20000)),
         addon_strip_price: Math.max(0, toInt(b.addon_strip_price, 15000)),
         addon_news_price: Math.max(0, toInt(b.addon_news_price, 20000)),
-        max_print_qty: Math.min(10, Math.max(1, toInt(b.max_print_qty, 10))),
+        max_print_qty: Math.min(50, Math.max(1, toInt(b.max_print_qty, 10))),
         custom_qris_url: String(b.custom_qris_url || '').trim(),
         allow_vouchers: allowVouchers,
-        allow_addon_reprint: toBool(b.allow_addon_reprint),
+        allow_multi_voucher: allowMultiVoucher,
+        voucher_scanner_source: voucherScannerSource,
+        allow_addon_reprint: allowAddonReprint,
       },
 
       frames_config: {

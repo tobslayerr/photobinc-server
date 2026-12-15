@@ -29,7 +29,7 @@ const MAX_STRIP_SLOTS = (Frame.LIMITS && Frame.LIMITS.strip) || 18;
 const MAX_NEWS_SLOTS = (Frame.LIMITS && Frame.LIMITS.news) || 4;
 const VALID_MEDIA_TYPES = new Set(['photo', 'video', 'gif', 'raw', 'print']);
 const MIN_PRINT_QTY = 1;
-const MAX_PRINT_QTY = 10;
+const HARD_MAX_PRINT_QTY = 100;
 const BRIDGE_ONLINE_WINDOW_MS = 18 * 1000;
 
 function toNum(val, fallback = 0) {
@@ -37,15 +37,18 @@ function toNum(val, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function clampPrintQty(val, fallback = 1, maxCap = MAX_PRINT_QTY) {
-  const safeMax = Math.min(MAX_PRINT_QTY, Math.max(MIN_PRINT_QTY, Math.floor(Number(maxCap)) || MAX_PRINT_QTY));
+function clampPrintQty(val, fallback = 1, maxCap = HARD_MAX_PRINT_QTY) {
+  const safeMax = Math.min(
+    HARD_MAX_PRINT_QTY,
+    Math.max(MIN_PRINT_QTY, Math.floor(Number(maxCap)) || HARD_MAX_PRINT_QTY)
+  );
   const n = Math.floor(Number(val));
   if (!Number.isFinite(n) || n < MIN_PRINT_QTY) return Math.min(safeMax, fallback);
   return Math.min(safeMax, n);
 }
 
 // Konversi otomatis kelipatan 2 Strip (2, 4, 6, 8...) -> lembar kertas 4R (1, 2, 3, 4...) untuk printer
-function resolveRequestedPrintQty(body = {}, packageType = 'strip', fallback = 1, maxCap = MAX_PRINT_QTY) {
+function resolveRequestedPrintQty(body = {}, packageType = 'strip', fallback = 1, maxCap = HARD_MAX_PRINT_QTY) {
   const isNews = packageType === 'news' || packageType === 'newspaper';
   if (body.print_qty !== undefined && body.print_qty !== null && body.print_qty !== '') {
     return clampPrintQty(body.print_qty, fallback, maxCap);
@@ -91,12 +94,12 @@ function normalizeAllowedPackage(val) {
   return 'both';
 }
 
-function intersectAllowedPackages(eventAllowed, voucherAllowed) {
-  const e = normalizeAllowedPackage(eventAllowed);
-  const v = normalizeAllowedPackage(voucherAllowed);
-  if (e === 'both') return v;
-  if (v === 'both') return e;
-  return e === v ? e : null;
+function intersectAllowedPackages(a, b) {
+  const left = normalizeAllowedPackage(a);
+  const right = normalizeAllowedPackage(b);
+  if (left === 'both') return right;
+  if (right === 'both') return left;
+  return left === right ? left : null;
 }
 
 function isPackageAllowedByVoucher(packageType, voucherAllowed) {
@@ -112,6 +115,193 @@ function formatAllowedPackageLabel(allowedPkg) {
   if (allowedPkg === 'strip') return 'Strip 4R';
   if (allowedPkg === 'news') return 'Newspaper A4';
   return 'Strip 4R & Newspaper A4';
+}
+
+// Ekstrak 1 atau banyak kode voucher dari req.body (mendukung array codes/voucher_codes maupun string tunggal/dipisah koma)
+function extractVoucherCodes(body = {}) {
+  const out = [];
+  const pushItem = (val) => {
+    if (Array.isArray(val)) {
+      val.forEach(pushItem);
+    } else if (typeof val === 'string' && val.trim()) {
+      val.split(/[\s,;]+/).forEach((part) => {
+        const clean = String(part || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').trim();
+        if (clean) out.push(clean);
+      });
+    }
+  };
+
+  if (body.codes !== undefined) pushItem(body.codes);
+  if (body.voucher_codes !== undefined) pushItem(body.voucher_codes);
+  if (out.length === 0) {
+    if (body.code !== undefined) pushItem(body.code);
+    if (body.voucher_code !== undefined) pushItem(body.voucher_code);
+  }
+  return out;
+}
+
+// Validasi terpusat untuk 1 maupun banyak kode voucher sekaligus dalam 1 sesi
+async function validateVoucherBatch({
+  codes,
+  rawPkgInput,
+  isAutoPkg,
+  nowUnix,
+  setting,
+  activeEvent,
+  effective,
+}) {
+  if (!codes || codes.length === 0) {
+    return { ok: false, status: 400, message: 'Masukkan kode voucher terlebih dahulu.' };
+  }
+
+  if (codes.length > 1 && !effective.allowMultiVoucher) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'Event ini hanya mengizinkan 1 kode voucher per sesi foto.',
+    };
+  }
+
+  // Deteksi kode duplikat di input yang sama (mencegah double-scan QR)
+  const seen = new Set();
+  for (const c of codes) {
+    if (seen.has(c)) {
+      return {
+        ok: false,
+        status: 400,
+        message: `Kode voucher ${c} sudah dimasukkan di sesi ini (tidak boleh ganda).`,
+      };
+    }
+    seen.add(c);
+  }
+
+  const docs = await Voucher.find({ code: { $in: codes } }).lean();
+  const docMap = new Map(docs.map((d) => [d.code, d]));
+
+  let combinedAllowedPkg = effective.allowedPackages;
+  let totalQtyStrip = 0;
+  let totalQtyNews = 0;
+  let freeSheetsStrip = 0;
+  let freeSheetsNews = 0;
+  let discountSumStrip = 0;
+  let discountSumNews = 0;
+  let hasFreeType = false;
+  let hasDiscountType = false;
+  const orderedVouchers = [];
+
+  for (const code of codes) {
+    const voucher = docMap.get(code);
+    if (!voucher) {
+      return {
+        ok: false,
+        status: 404,
+        message: `Kode voucher "${code}" tidak ditemukan atau tidak valid.`,
+      };
+    }
+
+    if (voucher.usage_count >= voucher.usage_limit) {
+      return {
+        ok: false,
+        status: 400,
+        message: `Maaf, kode voucher "${code}" sudah pernah digunakan.`,
+      };
+    }
+
+    const expiryTs = voucher.expiry_ts > 0 ? voucher.expiry_ts : setting.global_voucher_expiry_ts;
+    if (expiryTs > 0 && nowUnix > expiryTs) {
+      return {
+        ok: false,
+        status: 400,
+        message: `Masa berlaku kode voucher "${code}" sudah berakhir.`,
+      };
+    }
+
+    if (voucher.event_id) {
+      const voucherEvId = String(voucher.event_id);
+      const activeEvId = activeEvent ? String(activeEvent._id) : '';
+      if (!activeEvId || voucherEvId !== activeEvId) {
+        return {
+          ok: false,
+          status: 400,
+          message: voucher.event_name
+            ? `Kode voucher "${code}" khusus untuk event "${voucher.event_name}".`
+            : `Kode voucher "${code}" tidak berlaku pada event yang sedang aktif.`,
+        };
+      }
+    }
+
+    const vAllowedPkg = normalizeAllowedPackage(voucher.allowed_package);
+    const nextCombined = intersectAllowedPackages(combinedAllowedPkg, vAllowedPkg);
+    if (!nextCombined) {
+      return {
+        ok: false,
+        status: 400,
+        message:
+          codes.length > 1
+            ? `Kode "${code}" khusus untuk ${formatAllowedPackageLabel(vAllowedPkg)} dan tidak bisa digabung dengan voucher paket lain dalam 1 sesi.`
+            : `Voucher "${code}" hanya untuk paket ${formatAllowedPackageLabel(vAllowedPkg)}, tidak cocok dengan paket event aktif.`,
+      };
+    }
+    combinedAllowedPkg = nextCombined;
+
+    if (!isAutoPkg && !isPackageAllowedByVoucher(rawPkgInput, vAllowedPkg)) {
+      return {
+        ok: false,
+        status: 400,
+        message: `Kode voucher "${code}" hanya berlaku untuk paket ${formatAllowedPackageLabel(vAllowedPkg)}.`,
+      };
+    }
+
+    const vQtyStrip = clampPrintQty(voucher.qty_strip, 1, HARD_MAX_PRINT_QTY);
+    const vQtyNews = clampPrintQty(voucher.qty_news, 1, HARD_MAX_PRINT_QTY);
+    const vAmtStrip = Math.max(0, toNum(voucher.amount_strip, 0));
+    const vAmtNews = Math.max(0, toNum(voucher.amount_news, 0));
+
+    totalQtyStrip += vQtyStrip;
+    totalQtyNews += vQtyNews;
+
+    if (voucher.type === 'free') {
+      hasFreeType = true;
+      freeSheetsStrip += vQtyStrip;
+      freeSheetsNews += vQtyNews;
+    } else {
+      hasDiscountType = true;
+      discountSumStrip += vAmtStrip;
+      discountSumNews += vAmtNews;
+    }
+
+    orderedVouchers.push({
+      _id: voucher._id,
+      code: voucher.code,
+      type: voucher.type,
+      allowed_package: vAllowedPkg,
+      qty_strip: vQtyStrip,
+      strip_count: vQtyStrip * 2,
+      qty_news: vQtyNews,
+      amount_strip: vAmtStrip,
+      amount_news: vAmtNews,
+      remaining_uses: Math.max(0, (voucher.usage_limit || 1) - (voucher.usage_count || 0)),
+    });
+  }
+
+  // Jaga batas keras array printer agar aman (maks 100 lembar)
+  totalQtyStrip = Math.min(HARD_MAX_PRINT_QTY, Math.max(MIN_PRINT_QTY, totalQtyStrip));
+  totalQtyNews = Math.min(HARD_MAX_PRINT_QTY, Math.max(MIN_PRINT_QTY, totalQtyNews));
+
+  return {
+    ok: true,
+    combinedAllowedPkg,
+    orderedVouchers,
+    totalQtyStrip,
+    totalStripCount: totalQtyStrip * 2,
+    totalQtyNews,
+    freeSheetsStrip: Math.min(HARD_MAX_PRINT_QTY, freeSheetsStrip),
+    freeSheetsNews: Math.min(HARD_MAX_PRINT_QTY, freeSheetsNews),
+    discountSumStrip,
+    discountSumNews,
+    hasFreeType,
+    hasDiscountType,
+  };
 }
 
 function inferMediaType(explicitType, filename) {
@@ -279,7 +469,19 @@ function getBaseUrl(req) {
   return `${proto}://${req.get('host')}`;
 }
 
-// 1. GET /wp-json/photobooth/v1/config (Terintegrasi Event Mode CMS, 3 Mode Akses, & Aturan Kelipatan 2 Strip)
+async function rollbackClaimedVouchers(claimedDocs, orderId) {
+  for (const c of claimedDocs || []) {
+    await Voucher.updateOne(
+      { _id: c._id, usage_count: { $gt: 0 } },
+      {
+        $inc: { usage_count: -1 },
+        $pull: { used_order_ids: orderId },
+      }
+    ).catch(() => {});
+  }
+}
+
+// 1. GET /wp-json/photobooth/v1/config (Terintegrasi Event Mode CMS, 3 Mode Akses, Multi-Voucher, & Scanner QR)
 exports.getConfig = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -313,6 +515,8 @@ exports.getConfig = async (req, res) => {
           access_mode: effective.accessMode,
           free_mode: isFreeMode,
           voucher_only_mode: isVoucherOnlyMode,
+          allow_addon_reprint: effective.allowAddonReprint,
+          show_pre_session_qty_hint: effective.showPreSessionQtyHint,
           manual_qris_url: effective.qrisUrl,
           qris_url: effective.qrisUrl,
         },
@@ -321,7 +525,9 @@ exports.getConfig = async (req, res) => {
           expiry_ts: setting.global_voucher_expiry_ts,
           expiry_label: setting.global_voucher_expiry_label,
           allow_vouchers: effective.allowVouchers,
+          allow_multi_voucher: effective.allowMultiVoucher,
           voucher_only_mode: isVoucherOnlyMode,
+          voucher_scanner_source: effective.voucherScannerSource,
         },
         auto_print: {
           enabled: Boolean(setting.auto_print_enabled),
@@ -416,13 +622,10 @@ exports.getFrames = async (req, res) => {
 };
 
 // 3. POST /wp-json/photobooth/v1/voucher/validate
-//    Mendukung:
-//    - Mode Wajib Voucher (package boleh 'auto'/kosong agar tamu input kode dulu sebelum pilih paket)
-//    - Mode Berbayar + Voucher (paket spesifik, qty tidak dibatasi)
-//    - Scope paket voucher ('strip' | 'news' | 'both') & jatah cetak per paket (qty_strip dalam lbr 4R, strip_count kelipatan 2, qty_news dalam lbr A4)
+//    Mendukung 1 kode (`code`) maupun Multi-Voucher (`codes: ["A", "B", "C"]`)
 exports.validateVoucher = async (req, res) => {
   try {
-    const rawCode = String(req.body.code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    const codes = extractVoucherCodes(req.body);
     const rawPkgInput = String(req.body.package || '').toLowerCase().trim();
     const isAutoPkg = !rawPkgInput || rawPkgInput === 'auto' || rawPkgInput === 'both';
     const clientTs = parseInt(req.body.client_timestamp, 10);
@@ -447,11 +650,16 @@ exports.validateVoucher = async (req, res) => {
         : rawPkgInput;
       const isNews = targetPkg === 'news' || targetPkg === 'newspaper';
       const origPrice = isNews ? effective.prices.news : effective.prices.strip;
+      const singleCode = codes[0] || 'FREE-MODE';
       return res.json({
         success: true,
         data: {
-          code: rawCode || 'FREE-MODE',
-          voucher_code: rawCode || 'FREE-MODE',
+          code: singleCode,
+          voucher_code: singleCode,
+          codes: [singleCode],
+          voucher_codes: [singleCode],
+          voucher_count: 1,
+          vouchers: [],
           type: 'free',
           is_free: true,
           allowed_package: effective.allowedPackages,
@@ -483,70 +691,45 @@ exports.validateVoucher = async (req, res) => {
       });
     }
 
-    if (!rawCode) {
-      return res.status(400).json({ success: false, message: 'Masukkan kode voucher terlebih dahulu.' });
+    const batch = await validateVoucherBatch({
+      codes,
+      rawPkgInput,
+      isAutoPkg,
+      nowUnix,
+      setting,
+      activeEvent,
+      effective,
+    });
+
+    if (!batch.ok) {
+      return res.status(batch.status).json({ success: false, message: batch.message });
     }
 
-    const voucher = await Voucher.findOne({ code: rawCode }).lean();
-    if (!voucher) {
-      return res.status(404).json({ success: false, message: 'Kode voucher tidak ditemukan atau tidak valid.' });
-    }
-
-    if (voucher.usage_count >= voucher.usage_limit) {
-      return res.status(400).json({ success: false, message: 'Maaf, kode voucher ini sudah pernah digunakan.' });
-    }
-
-    const expiryTs = voucher.expiry_ts > 0 ? voucher.expiry_ts : setting.global_voucher_expiry_ts;
-    if (expiryTs > 0 && nowUnix > expiryTs) {
-      return res.status(400).json({ success: false, message: 'Masa berlaku kode voucher ini sudah berakhir.' });
-    }
-
-    // Validasi keterikatan Event jika voucher dikunci ke event tertentu
-    if (voucher.event_id) {
-      const voucherEvId = String(voucher.event_id);
-      const activeEvId = activeEvent ? String(activeEvent._id) : '';
-      if (!activeEvId || voucherEvId !== activeEvId) {
-        return res.status(400).json({
-          success: false,
-          message: voucher.event_name
-            ? `Kode voucher ini khusus untuk event "${voucher.event_name}".`
-            : 'Kode voucher ini tidak berlaku pada event yang sedang aktif.',
-        });
-      }
-    }
-
-    const voucherAllowedPkg = normalizeAllowedPackage(voucher.allowed_package);
-    const effectiveAllowedPkg = intersectAllowedPackages(effective.allowedPackages, voucherAllowedPkg);
-    if (!effectiveAllowedPkg) {
-      return res.status(400).json({
-        success: false,
-        message: `Voucher ini hanya untuk paket ${formatAllowedPackageLabel(voucherAllowedPkg)}, tidak cocok dengan paket event aktif.`,
-      });
-    }
-
-    if (!isAutoPkg && !isPackageAllowedByVoucher(rawPkgInput, voucherAllowedPkg)) {
-      return res.status(400).json({
-        success: false,
-        message: `Kode voucher ini hanya berlaku untuk paket ${formatAllowedPackageLabel(voucherAllowedPkg)}.`,
-      });
-    }
-
-    const qtyStrip = clampPrintQty(voucher.qty_strip, 1, effective.maxPrintQty);
-    const qtyNews = clampPrintQty(voucher.qty_news, 1, effective.maxPrintQty);
-    const stripCount = qtyStrip * 2;
+    const {
+      combinedAllowedPkg,
+      orderedVouchers,
+      totalQtyStrip,
+      totalStripCount,
+      totalQtyNews,
+      freeSheetsStrip,
+      freeSheetsNews,
+      discountSumStrip,
+      discountSumNews,
+      hasFreeType,
+    } = batch;
 
     const resolvedPkg = !isAutoPkg
       ? (rawPkgInput === 'newspaper' ? 'news' : rawPkgInput)
-      : (effectiveAllowedPkg === 'news' ? 'news' : 'strip');
+      : (combinedAllowedPkg === 'news' ? 'news' : 'strip');
     const isNews = resolvedPkg === 'news';
     const unitPrice = isNews ? effective.prices.news : effective.prices.strip;
-    const voucherPkgSheets = isNews ? qtyNews : qtyStrip;
+    const voucherPkgSheets = isNews ? totalQtyNews : totalQtyStrip;
 
-    // Di mode Wajib Voucher: qty dikunci sesuai jatah voucher & total bayar Rp 0.
-    // Di mode Berbayar + Voucher: qty bebas, voucher memotong sesuai jatah / nominalnya.
+    // Di mode Wajib Voucher: qty dikunci sesuai akumulasi semua voucher & total bayar Rp 0.
+    // Di mode Berbayar + Voucher: qty bebas, akumulasi voucher memotong sesuai jatah / nominalnya.
     const requestedQty = isVoucherOnly
       ? voucherPkgSheets
-      : resolveRequestedPrintQty(req.body, resolvedPkg, 1, effective.maxPrintQty);
+      : resolveRequestedPrintQty(req.body, resolvedPkg, Math.max(1, voucherPkgSheets), HARD_MAX_PRINT_QTY);
 
     const originalSubtotal = unitPrice * requestedQty;
     let discount = 0;
@@ -557,63 +740,84 @@ exports.validateVoucher = async (req, res) => {
       discount = originalSubtotal;
       finalPrice = 0;
       isFree = true;
-    } else if (voucher.type === 'free') {
-      const coveredSheets = Math.min(requestedQty, voucherPkgSheets);
-      discount = coveredSheets * unitPrice;
-      finalPrice = Math.max(0, originalSubtotal - discount);
-      isFree = finalPrice === 0;
     } else {
-      const discountEligible = isNews ? toNum(voucher.amount_news, 0) : toNum(voucher.amount_strip, 0);
-      const anyEligible =
-        isAutoPkg && effectiveAllowedPkg === 'both'
-          ? Math.max(toNum(voucher.amount_strip, 0), toNum(voucher.amount_news, 0))
-          : discountEligible;
-
-      if (anyEligible <= 0) {
+      // Validasi nominal untuk voucher tipe discount pada paket spesifik
+      if (!isAutoPkg) {
+        for (const v of orderedVouchers) {
+          if (v.type === 'discount') {
+            const elig = isNews ? v.amount_news : v.amount_strip;
+            if (elig <= 0) {
+              return res.status(400).json({
+                success: false,
+                message: `Kode voucher "${v.code}" tidak memiliki potongan untuk paket yang Anda pilih.`,
+              });
+            }
+          }
+        }
+      } else if (!hasFreeType && Math.max(discountSumStrip, discountSumNews) <= 0) {
         return res.status(400).json({
           success: false,
-          message: 'Kode voucher ini tidak memiliki potongan untuk paket yang Anda pilih.',
+          message: 'Kode voucher tidak memiliki potongan nominal yang valid.',
         });
       }
 
-      const appliedDisc = isAutoPkg && effectiveAllowedPkg === 'both' ? anyEligible : discountEligible;
-      discount = Math.min(originalSubtotal, appliedDisc);
+      const coveredFreeSheets = Math.min(requestedQty, isNews ? freeSheetsNews : freeSheetsStrip);
+      const freeDiscount = coveredFreeSheets * unitPrice;
+      const nominalDiscount =
+        isAutoPkg && combinedAllowedPkg === 'both'
+          ? Math.max(discountSumStrip, discountSumNews)
+          : isNews
+            ? discountSumNews
+            : discountSumStrip;
+
+      discount = Math.min(originalSubtotal, freeDiscount + nominalDiscount);
       finalPrice = Math.max(0, originalSubtotal - discount);
-      if (finalPrice === 0) isFree = true;
+      isFree = finalPrice === 0;
     }
 
+    const voucherCount = orderedVouchers.length;
+    const joinedCodes = orderedVouchers.map((v) => v.code).join(', ');
     const quotaSummary =
-      effectiveAllowedPkg === 'strip'
-        ? `${stripCount} Strip (${qtyStrip} lbr 4R)`
-        : effectiveAllowedPkg === 'news'
-          ? `${qtyNews} Lembar Koran A4`
-          : `${stripCount} Strip atau ${qtyNews} Koran A4`;
+      combinedAllowedPkg === 'strip'
+        ? `${totalStripCount} Strip (${totalQtyStrip} lbr 4R)`
+        : combinedAllowedPkg === 'news'
+          ? `${totalQtyNews} Lembar Koran A4`
+          : `${totalStripCount} Strip atau ${totalQtyNews} Koran A4`;
 
     const msg = isVoucherOnly
-      ? `E-Voucher valid! Paket ${formatAllowedPackageLabel(effectiveAllowedPkg)} • Jatah: ${quotaSummary}.`
-      : voucher.type === 'free'
-        ? `Voucher Gratis valid! Jatah gratis: ${isNews ? `${qtyNews} lbr Koran` : `${stripCount} Strip (${qtyStrip} lbr 4R)`}.`
-        : `Voucher valid! Potongan Rp ${discount.toLocaleString('id-ID')}.`;
+      ? `${voucherCount} E-Voucher valid! Paket ${formatAllowedPackageLabel(combinedAllowedPkg)} • Total Jatah: ${quotaSummary}.`
+      : isFree
+        ? `${voucherCount} Voucher Gratis valid! Jatah gratis: ${isNews ? `${totalQtyNews} lbr Koran` : `${totalStripCount} Strip (${totalQtyStrip} lbr 4R)`}.`
+        : `${voucherCount} Voucher valid! Total potongan Rp ${discount.toLocaleString('id-ID')}.`;
 
     return res.json({
       success: true,
       data: {
-        code: voucher.code,
-        voucher_code: voucher.code,
-        type: isFree || voucher.type === 'free' ? 'free' : 'discount',
-        voucher_type: voucher.type,
+        code: orderedVouchers[0].code,
+        voucher_code: joinedCodes,
+        codes: orderedVouchers.map((v) => v.code),
+        voucher_codes: orderedVouchers.map((v) => v.code),
+        voucher_count: voucherCount,
+        vouchers: orderedVouchers.map(({ _id, ...rest }) => rest),
+        type: isFree || (hasFreeType && !batch.hasDiscountType) ? 'free' : 'discount',
+        voucher_type: hasFreeType && !batch.hasDiscountType ? 'free' : 'discount',
         is_free: isFree,
-        allowed_package: effectiveAllowedPkg,
-        voucher_allowed_package: voucherAllowedPkg,
-        recommended_package: effectiveAllowedPkg === 'both' ? '' : effectiveAllowedPkg,
-        qty_strip: qtyStrip,
-        strip_count: stripCount,
-        qty_news: qtyNews,
+        allowed_package: combinedAllowedPkg,
+        voucher_allowed_package: combinedAllowedPkg,
+        recommended_package: combinedAllowedPkg === 'both' ? '' : combinedAllowedPkg,
+        qty_strip: totalQtyStrip,
+        strip_count: totalStripCount,
+        qty_news: totalQtyNews,
+        free_sheets_strip: freeSheetsStrip,
+        free_sheets_news: freeSheetsNews,
+        discount_sum_strip: discountSumStrip,
+        discount_sum_news: discountSumNews,
         locked_qty: isVoucherOnly,
         locked_print_qty: isVoucherOnly ? voucherPkgSheets : null,
-        free_sheets: voucher.type === 'free' || isVoucherOnly ? voucherPkgSheets : 0,
+        free_sheets: isVoucherOnly ? voucherPkgSheets : isNews ? freeSheetsNews : freeSheetsStrip,
         voucher_only_mode: isVoucherOnly,
-        remaining_uses: Math.max(0, (voucher.usage_limit || 1) - (voucher.usage_count || 0)),
+        allow_multi_voucher: effective.allowMultiVoucher,
+        remaining_uses: Math.min(...orderedVouchers.map((v) => v.remaining_uses)),
         original_price: originalSubtotal,
         unit_price: unitPrice,
         discount,
@@ -628,7 +832,11 @@ exports.validateVoucher = async (req, res) => {
 };
 
 // 4. POST /wp-json/photobooth/v1/transaction/create
+//    Mendukung klaim Multi-Voucher atomik (rollback otomatis jika salah satu gagal)
 exports.createTransaction = async (req, res) => {
+  let claimedDocs = [];
+  let orderId = '';
+
   try {
     const setting = await Setting.getGlobal();
     const activeEvent = await getActiveEvent(setting);
@@ -637,7 +845,7 @@ exports.createTransaction = async (req, res) => {
     const isVoucherOnlyMode = Boolean(effective.isVoucherOnlyMode);
 
     const rawPkg = String(req.body.package || 'strip').toLowerCase().trim();
-    const voucherCode = String(req.body.voucher_code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    const voucherCodes = extractVoucherCodes(req.body);
 
     const isAddon = parseBoolFlag(req.body.is_addon);
     const parentOrderId = req.body.parent_order_id ? String(req.body.parent_order_id).trim() : null;
@@ -678,10 +886,14 @@ exports.createTransaction = async (req, res) => {
       chosenPackageLabel = 'Photostrip Promo';
     }
 
+    const rand3 = Math.floor(100 + Math.random() * 900);
+    const prefixTag = isAddon ? 'PB-ADDON' : 'PB-APP';
+    orderId = `${prefixTag}-${packageType.toUpperCase()}-${nowUnix}${rand3}`;
+
     let printQty = resolveRequestedPrintQty(req.body, packageType, 1, effective.maxPrintQty);
 
-    // Khusus Mode Wajib E-Voucher: sesi utama wajib memegang kode voucher & qty dikunci sesuai kode voucher
-    if (isVoucherOnlyMode && !isAddon && !voucherCode) {
+    // Khusus Mode Wajib E-Voucher: sesi utama wajib memegang minimal 1 kode voucher & qty dikunci sesuai total akumulasi voucher
+    if (isVoucherOnlyMode && !isAddon && voucherCodes.length === 0) {
       return res.status(400).json({
         success: false,
         message: 'Event ini menggunakan Mode Wajib E-Voucher. Silakan masukkan kode voucher terlebih dahulu.',
@@ -694,13 +906,14 @@ exports.createTransaction = async (req, res) => {
     let isFree = false;
     let voucherApplied = false;
     let appliedVoucherType = '';
+    let claimedCodeList = [];
 
     if (isFreeMode) {
       finalPrice = 0;
       discountAmount = originalSubtotal;
       isFree = true;
       appliedVoucherType = 'free_mode';
-    } else if (voucherCode && !isAddon) {
+    } else if (voucherCodes.length > 0 && !isAddon) {
       if (!effective.allowVouchers && !isVoucherOnlyMode) {
         return res.status(400).json({
           success: false,
@@ -715,45 +928,26 @@ exports.createTransaction = async (req, res) => {
         });
       }
 
-      const voucher = await Voucher.findOne({ code: voucherCode });
-      if (!voucher) {
-        return res.status(404).json({ success: false, message: 'Kode voucher tidak ditemukan atau tidak valid.' });
+      const batch = await validateVoucherBatch({
+        codes: voucherCodes,
+        rawPkgInput: packageType,
+        isAutoPkg: false,
+        nowUnix,
+        setting,
+        activeEvent,
+        effective,
+      });
+
+      if (!batch.ok) {
+        return res.status(batch.status).json({ success: false, message: batch.message });
       }
 
-      if (voucher.event_id) {
-        const voucherEvId = String(voucher.event_id);
-        const activeEvId = activeEvent ? String(activeEvent._id) : '';
-        if (!activeEvId || voucherEvId !== activeEvId) {
-          return res.status(400).json({
-            success: false,
-            message: voucher.event_name
-              ? `Kode voucher ini khusus untuk event "${voucher.event_name}".`
-              : 'Kode voucher ini tidak berlaku pada event yang sedang aktif.',
-          });
-        }
-      }
-
-      const voucherAllowedPkg = normalizeAllowedPackage(voucher.allowed_package);
-      if (!isPackageAllowedByVoucher(packageType, voucherAllowedPkg)) {
-        return res.status(400).json({
-          success: false,
-          message: `Kode voucher ini hanya berlaku untuk paket ${formatAllowedPackageLabel(voucherAllowedPkg)}.`,
-        });
-      }
-
-      const expiryTs = voucher.expiry_ts > 0 ? voucher.expiry_ts : setting.global_voucher_expiry_ts;
-      if (expiryTs > 0 && nowUnix > expiryTs) {
-        return res.status(400).json({ success: false, message: 'Masa berlaku kode voucher ini sudah berakhir.' });
-      }
-
-      const voucherSheetQuota =
-        packageType === 'news'
-          ? clampPrintQty(voucher.qty_news, 1, effective.maxPrintQty)
-          : clampPrintQty(voucher.qty_strip, 1, effective.maxPrintQty);
+      const isNews = packageType === 'news';
+      const totalVoucherSheets = isNews ? batch.totalQtyNews : batch.totalQtyStrip;
 
       if (isVoucherOnlyMode) {
-        // KUNCI QTY SESUAI KODE VOUCHER
-        printQty = voucherSheetQuota;
+        // KUNCI QTY SESUAI TOTAL AKUMULASI SEMUA VOUCHER DI SESI INI
+        printQty = totalVoucherSheets;
         originalSubtotal = unitPrice * printQty;
         discountAmount = originalSubtotal;
         finalPrice = 0;
@@ -761,60 +955,78 @@ exports.createTransaction = async (req, res) => {
         appliedVoucherType = 'event_voucher';
       } else {
         // MODE BERBAYAR + VOUCHER: QTY TIDAK DIBATASI (TAMU BISA TAMBAH & BAYAR SELISIH)
-        originalSubtotal = unitPrice * printQty;
-        const discountToApply =
-          packageType === 'news' ? toNum(voucher.amount_news, 0) : toNum(voucher.amount_strip, 0);
-
-        if (voucher.type === 'free') {
-          const coveredSheets = Math.min(printQty, voucherSheetQuota);
-          discountAmount = coveredSheets * unitPrice;
-          finalPrice = Math.max(0, originalSubtotal - discountAmount);
-          isFree = finalPrice === 0;
-          appliedVoucherType = 'free';
-        } else if (voucher.type === 'discount' && discountToApply > 0) {
-          discountAmount = Math.min(originalSubtotal, discountToApply);
-          finalPrice = Math.max(0, originalSubtotal - discountAmount);
-          isFree = finalPrice === 0;
-          appliedVoucherType = 'discount';
-        } else {
-          return res.status(400).json({
-            success: false,
-            message: 'Kode voucher ini tidak berlaku untuk paket yang Anda pilih.',
-          });
+        for (const v of batch.orderedVouchers) {
+          if (v.type === 'discount') {
+            const elig = isNews ? v.amount_news : v.amount_strip;
+            if (elig <= 0) {
+              return res.status(400).json({
+                success: false,
+                message: `Kode voucher "${v.code}" tidak berlaku untuk paket yang Anda pilih.`,
+              });
+            }
+          }
         }
+
+        const requestedMaxCap = Math.max(effective.maxPrintQty, totalVoucherSheets);
+        printQty = resolveRequestedPrintQty(req.body, packageType, 1, requestedMaxCap);
+        originalSubtotal = unitPrice * printQty;
+
+        const coveredFreeSheets = Math.min(printQty, isNews ? batch.freeSheetsNews : batch.freeSheetsStrip);
+        const freeDiscount = coveredFreeSheets * unitPrice;
+        const nominalDiscount = isNews ? batch.discountSumNews : batch.discountSumStrip;
+
+        discountAmount = Math.min(originalSubtotal, freeDiscount + nominalDiscount);
+        finalPrice = Math.max(0, originalSubtotal - discountAmount);
+        isFree = finalPrice === 0;
+        appliedVoucherType = batch.hasFreeType && !batch.hasDiscountType ? 'free' : 'discount';
       }
 
       const usedQtyLabel =
         packageType === 'news'
           ? `${printQty} lbr A4`
           : `${printQty * 2} Strip (${printQty} lbr 4R)`;
+      const usedPkgNote =
+        batch.orderedVouchers.length > 1
+          ? `${chosenPackageLabel} (${usedQtyLabel} • ${batch.orderedVouchers.length} Voucher)`
+          : `${chosenPackageLabel} (${usedQtyLabel})`;
 
-      const claimed = await Voucher.findOneAndUpdate(
-        {
-          _id: voucher._id,
-          $expr: { $lt: ['$usage_count', '$usage_limit'] },
-        },
-        {
-          $inc: { usage_count: 1 },
-          $set: { used_package: `${chosenPackageLabel} (${usedQtyLabel})`, used_at: clientDatetimeWib },
-        },
-        { new: true }
-      );
+      // Klaim seluruh voucher secara atomik; jika 1 gagal, rollback semua yang sudah diklaim
+      for (const v of batch.orderedVouchers) {
+        const claimed = await Voucher.findOneAndUpdate(
+          {
+            _id: v._id,
+            $expr: { $lt: ['$usage_count', '$usage_limit'] },
+          },
+          {
+            $inc: { usage_count: 1 },
+            $set: {
+              used_package: usedPkgNote,
+              used_at: clientDatetimeWib,
+              used_order_id: orderId,
+            },
+            $addToSet: { used_order_ids: orderId },
+          },
+          { new: true }
+        );
 
-      if (!claimed) {
-        return res.status(400).json({
-          success: false,
-          message: 'Kode voucher ini baru saja digunakan. Tidak dapat diklaim dua kali.',
-        });
+        if (!claimed) {
+          await rollbackClaimedVouchers(claimedDocs, orderId);
+          claimedDocs = [];
+          return res.status(400).json({
+            success: false,
+            message: `Kode voucher "${v.code}" baru saja digunakan. Tidak dapat diklaim dua kali.`,
+          });
+        }
+        claimedDocs.push(claimed);
       }
+
+      claimedCodeList = claimedDocs.map((c) => c.code);
       voucherApplied = true;
     }
 
-    const rand3 = Math.floor(100 + Math.random() * 900);
-    const prefixTag = isAddon ? 'PB-ADDON' : 'PB-APP';
-    const orderId = `${prefixTag}-${packageType.toUpperCase()}-${nowUnix}${rand3}`;
     const initialStatus = isFree ? 'lunas' : 'pending';
     const stripCount = packageType === 'news' ? printQty : printQty * 2;
+    const joinedVoucherCode = claimedCodeList.join(', ');
 
     const labelParts = [packageType];
     if (isAddon) labelParts.push('(CETAK ULANG)');
@@ -832,7 +1044,8 @@ exports.createTransaction = async (req, res) => {
           : appliedVoucherType === 'free'
             ? 'GRATIS'
             : 'DISKON';
-      labelParts.push(`(Voucher ${vTag}: ${voucherCode})`);
+      const countPrefix = claimedCodeList.length > 1 ? `${claimedCodeList.length}x ` : '';
+      labelParts.push(`(${countPrefix}Voucher ${vTag}: ${joinedVoucherCode})`);
     }
     const dbPackageName = labelParts.join(' ');
 
@@ -854,11 +1067,14 @@ exports.createTransaction = async (req, res) => {
       unit_price: isFreeMode ? 0 : unitPrice,
       original_amount: isFreeMode ? 0 : originalSubtotal,
       discount_amount: isFreeMode ? 0 : discountAmount,
-      voucher_code: voucherApplied ? voucherCode : '',
+      voucher_code: voucherApplied ? joinedVoucherCode : '',
+      voucher_codes: voucherApplied ? claimedCodeList : [],
+      voucher_count: voucherApplied ? claimedCodeList.length : 0,
       amount: finalPrice,
       status: initialStatus,
       payment_method: paymentMethod,
       media_upload_status: 'pending',
+      media_upload_updated_at: new Date(),
       expected_media_count: 0,
       print_qty: printQty,
       printed_count: 0,
@@ -894,7 +1110,9 @@ exports.createTransaction = async (req, res) => {
           print_qty: printQty,
           strip_count: stripCount,
           unit_price: unitPrice,
-          voucher_code: voucherApplied ? voucherCode : '',
+          voucher_code: voucherApplied ? joinedVoucherCode : '',
+          voucher_codes: voucherApplied ? claimedCodeList : [],
+          voucher_count: voucherApplied ? claimedCodeList.length : 0,
           voucher_type: appliedVoucherType,
           original_price: originalSubtotal,
           discount: discountAmount,
@@ -927,7 +1145,9 @@ exports.createTransaction = async (req, res) => {
         print_qty: printQty,
         strip_count: stripCount,
         unit_price: isFreeMode ? 0 : unitPrice,
-        voucher_code: voucherApplied ? voucherCode : '',
+        voucher_code: voucherApplied ? joinedVoucherCode : '',
+        voucher_codes: voucherApplied ? claimedCodeList : [],
+        voucher_count: voucherApplied ? claimedCodeList.length : 0,
         voucher_type: appliedVoucherType,
         original_price: isFreeMode ? 0 : originalSubtotal,
         discount: isFreeMode ? 0 : discountAmount,
@@ -936,15 +1156,18 @@ exports.createTransaction = async (req, res) => {
         is_free: isFree,
         status: initialStatus,
         message: isFreeMode
-          ? 'Mode Gratis aktif! Silakan langsung masuk ke sesi foto tanpa perlu membayar!'
+          ? `Mode Gratis aktif (${qtyDisplayText})! Silakan langsung masuk ke sesi foto.`
           : isFree
-            ? `E-Voucher berhasil diklaim (${qtyDisplayText}). Langsung masuk ke sesi foto!`
+            ? `${claimedCodeList.length > 1 ? `${claimedCodeList.length} E-Voucher` : 'E-Voucher'} berhasil diklaim (${qtyDisplayText}). Langsung masuk ke sesi foto!`
             : voucherApplied
               ? `Potongan Rp ${discountAmount.toLocaleString('id-ID')} diterapkan. Total bayar (${qtyDisplayText}): Rp ${finalPrice.toLocaleString('id-ID')}`
               : `Silakan selesaikan pembayaran (${qtyDisplayText}) melalui kasir/QRIS.`,
       },
     });
   } catch (err) {
+    if (claimedDocs.length > 0 && orderId) {
+      await rollbackClaimedVouchers(claimedDocs, orderId);
+    }
     return res.status(500).json({ success: false, message: err.message });
   }
 };
@@ -1219,11 +1442,13 @@ exports.queuePrintEarly = async (req, res) => {
     const baseUrl = getBaseUrl(req);
     const stableDownloadUrl = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}`;
     const paperType = detectPaperType(pkg || existingOrder?.package_name, frameInfo || existingOrder?.frame_info);
+    // Jaga agar qty multi-voucher yang sudah tersimpan di DB tidak terpotong oleh batas default
+    const safeMaxCap = Math.max(effective.maxPrintQty, existingOrder?.print_qty || 1);
     const resolvedQty = resolveRequestedPrintQty(
       req.body,
       paperType,
       existingOrder?.print_qty || 1,
-      effective.maxPrintQty
+      safeMaxCap
     );
 
     const { autoPrintFields, shouldHoldQr, skipAutoMode } = buildAutoPrintFields(
@@ -1294,6 +1519,7 @@ exports.queuePrintEarly = async (req, res) => {
             ? 'completed'
             : 'uploading';
       }
+      existingOrder.media_upload_updated_at = new Date();
 
       if (!alreadyActiveOrDone) {
         existingOrder.print_url = printUrl;
@@ -1352,12 +1578,15 @@ exports.queuePrintEarly = async (req, res) => {
         original_amount: totalAmount,
         discount_amount: 0,
         voucher_code: '',
+        voucher_codes: [],
+        voucher_count: 0,
         amount: totalAmount,
         status: 'lunas',
         payment_method: isFreeMode ? getSafeFreePaymentMethod() : 'qris',
         media_link: stableDownloadUrl,
         all_files: incomingMediaAssets.map((m) => m.filename).join(','),
         media_upload_status: finalUploadStatus,
+        media_upload_updated_at: new Date(),
         expected_media_count: expectedMediaCount,
         print_url: printUrl,
         print_file_id: printFileId,
@@ -1399,7 +1628,7 @@ exports.queuePrintEarly = async (req, res) => {
   }
 };
 
-// 7B. POST /wp-json/photobooth/v1/session/attach-media (BACKGROUND UPLOAD: Susulkan 5-6 file QR tanpa menyentuh status printer)
+// 7B. POST /wp-json/photobooth/v1/session/attach-media (BACKGROUND UPLOAD: Susulkan 5-6 file QR tanpa menyentuh status printer; aman untuk retry saat reconnect)
 exports.attachSessionMedia = async (req, res) => {
   try {
     const orderId = String(req.body.order_id || '').trim();
@@ -1507,6 +1736,7 @@ exports.attachSessionMedia = async (req, res) => {
     trx.media_assets = mergedAssets;
     trx.all_files = allFilesStr;
     trx.media_link = masterLink;
+    trx.media_upload_updated_at = new Date();
     trx.markModified('media_assets');
     await trx.save();
 
@@ -1615,11 +1845,12 @@ exports.finalizeSession = async (req, res) => {
     const stableDownloadUrl = `${baseUrl}/download-foto?oid=${encodeURIComponent(orderId)}`;
 
     const paperType = detectPaperType(pkg || existingOrder?.package_name, frameInfo || existingOrder?.frame_info);
+    const safeMaxCap = Math.max(effective.maxPrintQty, existingOrder?.print_qty || 1);
     const resolvedQty = resolveRequestedPrintQty(
       req.body,
       paperType,
       existingOrder?.print_qty || 1,
-      effective.maxPrintQty
+      safeMaxCap
     );
 
     const { autoPrintFields, shouldHoldQr, skipAutoMode } = buildAutoPrintFields(
@@ -1658,6 +1889,7 @@ exports.finalizeSession = async (req, res) => {
       existingOrder.all_files = allFilesStr;
       existingOrder.media_assets = mergedMediaAssets;
       existingOrder.media_upload_status = 'completed';
+      existingOrder.media_upload_updated_at = new Date();
       existingOrder.expected_media_count = finalGalleryCount;
       existingOrder.markModified('media_assets');
 
@@ -1718,12 +1950,15 @@ exports.finalizeSession = async (req, res) => {
         original_amount: totalAmount,
         discount_amount: 0,
         voucher_code: '',
+        voucher_codes: [],
+        voucher_count: 0,
         amount: totalAmount,
         status: 'lunas',
         payment_method: isFreeMode ? getSafeFreePaymentMethod() : 'qris',
         media_link: masterLink,
         all_files: allFilesStr,
         media_upload_status: 'completed',
+        media_upload_updated_at: new Date(),
         expected_media_count: finalGalleryCount,
         print_url: printUrl,
         print_file_id: printFileId,

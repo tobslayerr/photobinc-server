@@ -20,8 +20,8 @@ const voucherSchema = new mongoose.Schema(
     // Jatah quantity cetak per voucher (disimpan dalam satuan LEMBAR KERTAS printer):
     // - qty_strip: 1 = 1 lembar 4R (2 Strip), 2 = 2 lembar 4R (4 Strip), 3 = 3 lembar 4R (6 Strip), dst.
     // - qty_news:  1 = 1 lembar A4 Newspaper, 2 = 2 lembar A4, dst.
-    qty_strip: { type: Number, default: 1, min: 1, max: 10 },
-    qty_news: { type: Number, default: 1, min: 1, max: 10 },
+    qty_strip: { type: Number, default: 1, min: 1, max: 50 },
+    qty_news: { type: Number, default: 1, min: 1, max: 50 },
 
     // Keterkaitan dengan Event tertentu (null = berlaku untuk Reguler / semua event)
     event_id: {
@@ -41,6 +41,9 @@ const voucherSchema = new mongoose.Schema(
     expiry_ts: { type: Number, default: 0 },
     used_package: { type: String, default: '' },
     used_at: { type: String, default: '' },
+    // Jejak order terakhir & riwayat order untuk keamanan klaim multi-voucher
+    used_order_id: { type: String, default: '', trim: true, index: true },
+    used_order_ids: { type: [String], default: [] },
     notes: { type: String, default: '' },
   },
   {
@@ -52,7 +55,7 @@ const voucherSchema = new mongoose.Schema(
 
 // Virtual jumlah strip kelipatan 2 untuk tampilan UI & E-Voucher
 voucherSchema.virtual('strip_count').get(function () {
-  const sheets = Math.max(1, Math.min(10, Math.floor(Number(this.qty_strip) || 1)));
+  const sheets = Math.max(1, Math.min(50, Math.floor(Number(this.qty_strip) || 1)));
   return sheets * 2;
 });
 
