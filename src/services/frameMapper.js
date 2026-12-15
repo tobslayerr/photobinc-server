@@ -20,7 +20,7 @@ const toFloat = (val, fallback = 0) => {
 /**
  * Mengimpor file JSON export dari WordPress (photobooth-frame-settings-*.json)
  * ke MongoDB, opsional menyalin semua gambar PNG frame ke ImageKit.io.
- * Mendukung koordinat/dimensi desimal (float), 18 Strip & 4 Newspaper.
+ * Mendukung koordinat/dimensi desimal (float), 18 Strip & 4 Newspaper (2–3 kotak foto dinamis).
  */
 async function importFromWordPressJson(data, { mirrorImages = true } = {}) {
   if (!data || typeof data !== 'object') {
@@ -101,7 +101,7 @@ async function importFromWordPressJson(data, { mirrorImages = true } = {}) {
     if (url) importedStrips++;
   }
 
-  // 3. Import 4 Frame Newspaper
+  // 3. Import 4 Frame Newspaper (mendukung 2 atau 3 kotak foto secara dinamis)
   for (let i = 1; i <= MAX_NEWS_SLOTS; i++) {
     // Aman untuk import JSON lama (3 slot): slot ke-4 tidak tertimpa kosong jika key tidak ada
     if (data[`pb_news_f${i}_url`] === undefined && data[`pb_news_f${i}_w`] === undefined) {
@@ -140,7 +140,7 @@ async function importFromWordPressJson(data, { mirrorImages = true } = {}) {
     }
 
     const slots = {};
-    for (let j = 1; j <= 2; j++) {
+    for (let j = 1; j <= 3; j++) {
       slots[`p${j}`] = {
         x: toFloat(data[`pb_news_f${i}_p${j}_x`], 0),
         y: toFloat(data[`pb_news_f${i}_p${j}_y`], 0),
@@ -149,6 +149,7 @@ async function importFromWordPressJson(data, { mirrorImages = true } = {}) {
       };
     }
 
+    const hasP3 = slots.p3.w > 0 && slots.p3.h > 0;
     const activeRaw = data[`pb_news_f${i}_active`];
     const active = activeRaw === undefined || activeRaw === '' ? Boolean(url) : toInt(activeRaw, 0) === 1;
 
@@ -166,7 +167,7 @@ async function importFromWordPressJson(data, { mirrorImages = true } = {}) {
           ...(digitalFileId ? { digital_url_file_id: digitalFileId } : {}),
           w: toFloat(data[`pb_news_f${i}_w`], 1200),
           h: toFloat(data[`pb_news_f${i}_h`], 1600),
-          shots: 2,
+          shots: hasP3 ? 3 : 2,
           slots,
         },
       },
@@ -179,7 +180,7 @@ async function importFromWordPressJson(data, { mirrorImages = true } = {}) {
 }
 
 /**
- * Mengekspor seluruh Setting & Frame (18 Strip, 4 News, nilai desimal & urutan)
+ * Mengekspor seluruh Setting & Frame (18 Strip, 4 News 2–3 kotak, nilai desimal & urutan)
  * dari MongoDB kembali ke format JSON WordPress.
  */
 async function exportToWordPressJson() {
@@ -224,7 +225,7 @@ async function exportToWordPressJson() {
     out[`pb_news_f${i}_digital_url`] = f ? f.digital_url || '' : '';
     out[`pb_news_f${i}_w`] = f ? String(toFloat(f.w, 1200)) : '1200';
     out[`pb_news_f${i}_h`] = f ? String(toFloat(f.h, 1600)) : '1600';
-    for (let j = 1; j <= 2; j++) {
+    for (let j = 1; j <= 3; j++) {
       const p = f?.slots?.[`p${j}`] || {};
       out[`pb_news_f${i}_p${j}_x`] = String(toFloat(p.x, 0));
       out[`pb_news_f${i}_p${j}_y`] = String(toFloat(p.y, 0));

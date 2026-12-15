@@ -200,7 +200,7 @@
 <div class="box-card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; background:#f8fafc;">
   <div>
     <h3 style="margin:0 0 4px; font-size:16px;">Export & Import Frame (Kompatibel 100% JSON WordPress)</h3>
-    <p style="margin:0; font-size:13px; color:#475569;">Import file <code>photobooth-frame-settings-*.json</code> langsung dari WordPress atau export kembali ke WordPress (mendukung 18 Strip, 4 News & koordinat desimal).</p>
+    <p style="margin:0; font-size:13px; color:#475569;">Import file <code>photobooth-frame-settings-*.json</code> langsung dari WordPress atau export kembali ke WordPress (mendukung 18 Strip, 4 News hingga 3 kotak & koordinat desimal).</p>
   </div>
   <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
     <a id="ef_btn_export_json" href="/admin/frames/export-json" class="pb-btn pb-btn-green"><i class="ri-download-2-line"></i> Export JSON</a>
@@ -385,9 +385,12 @@
   </div>
 
   <!-- =================================================================== -->
-  <!-- 3. NEWSPAPER (4 PILIHAN FRAME + QUICK-SORT DRAG & DROP)             -->
+  <!-- 3. NEWSPAPER (4 PILIHAN FRAME — 2 ATAU 3 KOTAK FOTO DINAMIS)        -->
   <!-- =================================================================== -->
-  <div class="sec-bar" style="background:#facc15; color:#111;">3. Pengaturan NEWSPAPER (4 Pilihan Frame — Cetak & Digital)</div>
+  <div class="sec-bar" style="background:#facc15; color:#111;">3. Pengaturan NEWSPAPER (4 Pilihan Frame — Cetak & Digital, hingga 3 Kotak)</div>
+  <div style="margin-bottom:14px; padding:10px 14px; background:#fef9c3; color:#854d0e; font-size:13px; border-radius:8px; font-weight:600; border:1px solid #fde047;">
+    <b>DINAMIS 2–3 FOTO:</b> Jika <b>Kotak Foto 3 (P3)</b> diisi (<code>W &gt; 0</code> &amp; <code>H &gt; 0</code>), aplikasi otomatis menjalankan <b>3x Sesi Foto (3 Kotak)</b>. Jika Kotak Foto 3 dibiarkan <code>0</code>, frame tetap berjalan sebagai <b>2x Sesi Foto (2 Kotak)</b>.
+  </div>
 
   <!-- QUICK-SORT BOARD NEWS -->
   <div class="qs-board" data-group="news">
@@ -446,18 +449,18 @@
               <img class="ve-img" src="<%= f.url %>" crossorigin="anonymous" />
               <div class="guide-x" style="display:none; position:absolute; left:0; right:0; height:1px; background:#06b6d4; z-index:10; pointer-events:none;"></div>
               <div class="guide-y" style="display:none; position:absolute; top:0; bottom:0; width:1px; background:#06b6d4; z-index:10; pointer-events:none;"></div>
-              <% for (let p = 1; p <= 2; p++) { %>
+              <% for (let p = 1; p <= 3; p++) { %>
                 <div class="ve-box ve-box-p<%= p %>" data-pose="<%= p %>" tabindex="0" style="background:rgba(250,204,21,0.45); border:2px solid #ca8a04; color:#000; text-shadow:1px 1px 2px #fff;">
                   <span class="box-label"><%= p %></span>
                   <div class="box-ctrl">
-                    <button type="button" class="box-dup" style="background:#3b82f6; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:11px; padding:2px 5px;">D</button>
-                    <button type="button" class="box-del" style="background:#ef4444; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:11px; padding:2px 5px;">X</button>
+                    <button type="button" class="box-dup" title="Duplikat (D)" style="background:#3b82f6; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:11px; padding:2px 5px;">D</button>
+                    <button type="button" class="box-del" title="Hapus (Del)" style="background:#ef4444; color:#fff; border:none; border-radius:4px; cursor:pointer; font-size:11px; padding:2px 5px;">X</button>
                   </div>
                 </div>
               <% } %>
             </div>
           </div>
-          <p style="font-size:11px; color:#64748b; margin:6px 0 0;">Drag di area kosong untuk buat kotak. Tekan <b>D</b> duplikat, <b>Del</b> hapus, Panah untuk geser (<b>Shift</b> = 10px, <b>Alt</b> = 0.1px).</p>
+          <p style="font-size:11px; color:#64748b; margin:6px 0 0;">Drag di area kosong untuk buat kotak (maks. 3 kotak). Tekan <b>D</b> duplikat, <b>Del</b> hapus, Panah untuk geser (<b>Shift</b> = 10px, <b>Alt</b> = 0.1px).</p>
         </div>
 
         <div class="ve-right">
@@ -485,9 +488,13 @@
             </div>
           </div>
 
-          <% for (let p = 1; p <= 2; p++) { const sl = f.slots['p' + p]; %>
+          <% for (let p = 1; p <= 3; p++) { const sl = (f.slots && f.slots['p' + p]) || { x: 0, y: 0, w: 0, h: 0 }; %>
             <div class="coord-card">
-              <strong>Kotak Foto <%= p %>:</strong><br/>
+              <strong>Kotak Foto <%= p %>:</strong>
+              <% if (p === 3) { %>
+                <span style="font-size:10.5px; color:#b45309; font-weight:700;">(Isi W &amp; H &gt; 0 untuk aktifkan 3x Foto)</span>
+              <% } %>
+              <br/>
               X <input type="number" step="any" name="news_f<%= i %>_p<%= p %>_x" value="<%= sl.x %>" class="pose-x-<%= p %>" />
               Y <input type="number" step="any" name="news_f<%= i %>_p<%= p %>_y" value="<%= sl.y %>" class="pose-y-<%= p %>" />
               W <input type="number" step="any" name="news_f<%= i %>_p<%= p %>_w" value="<%= sl.w %>" class="pose-w-<%= p %>" />

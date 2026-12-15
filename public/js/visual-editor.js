@@ -119,8 +119,9 @@ jQuery(document).ready(function ($) {
     return Number.isFinite(num) ? num : fallback;
   }
 
+  // Newspaper mendukung hingga 3 kotak foto (P1..P3); Classic Strip 6 kotak foto (P1..P6)
   function getMaxPoses(container) {
-    return String(container.data('prefix') || '').startsWith('news') ? 2 : 6;
+    return String(container.data('prefix') || '').startsWith('news') ? 3 : 6;
   }
 
   function getCanvasScales(container) {
@@ -284,7 +285,7 @@ jQuery(document).ready(function ($) {
     }
 
     if (transCount < totalPx * 0.005) {
-      throw new Error('PNG ini tidak memiliki lubang transparan. Pastikan 6 kotak foto sudah dilubangi (alpha transparan).');
+      throw new Error('PNG ini tidak memiliki lubang transparan. Pastikan kotak foto sudah dilubangi (alpha transparan).');
     }
 
     const visited = new Uint8Array(totalPx);

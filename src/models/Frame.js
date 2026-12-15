@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const FRAME_LIMITS = {
   strip: 18,
-  news: 4, // Ditingkatkan dari 3 menjadi 4 slot Newspaper
+  news: 4, // 4 slot Newspaper (masing-masing mendukung 2 atau 3 kotak foto dinamis)
 };
 
 /**
@@ -142,6 +142,7 @@ frameSchema.statics.ensureDefaultSlots = async function () {
             slots: {
               p1: { x: 100, y: 300, w: 1000, h: 800 },
               p2: { x: 100, y: 1150, w: 400, h: 300 },
+              p3: { x: 0, y: 0, w: 0, h: 0 },
             },
           },
         },
@@ -201,7 +202,7 @@ frameSchema.statics.reorderGroup = async function (type, orderedOriginalIds) {
 
 /**
  * 4. Import JSON format WordPress (pb_strip_f1_..., pb_news_f4_...) ke MongoDB
- *    Mendukung koordinat desimal & 4 slot Newspaper
+ *    Mendukung koordinat desimal & 2–3 kotak foto Newspaper
  */
 frameSchema.statics.importFromWpJson = async function (data) {
   if (!data || typeof data !== 'object') {
@@ -243,7 +244,7 @@ frameSchema.statics.importFromWpJson = async function (data) {
   for (let i = 1; i <= FRAME_LIMITS.news; i++) {
     if (data[`pb_news_f${i}_url`] === undefined && data[`pb_news_f${i}_w`] === undefined) continue;
     const slots = {};
-    for (let j = 1; j <= 2; j++) {
+    for (let j = 1; j <= 3; j++) {
       slots[`p${j}`] = {
         x: sanitizeFloat(data[`pb_news_f${i}_p${j}_x`], 0),
         y: sanitizeFloat(data[`pb_news_f${i}_p${j}_y`], 0),
@@ -251,6 +252,8 @@ frameSchema.statics.importFromWpJson = async function (data) {
         h: sanitizeFloat(data[`pb_news_f${i}_p${j}_h`], 0),
       };
     }
+    const hasP3 = slots.p3.w > 0 && slots.p3.h > 0;
+
     ops.push({
       updateOne: {
         filter: { type: 'news', original_id: i },
@@ -262,7 +265,7 @@ frameSchema.statics.importFromWpJson = async function (data) {
             digital_url: String(data[`pb_news_f${i}_digital_url`] || ''),
             w: sanitizeFloat(data[`pb_news_f${i}_w`], 1200),
             h: sanitizeFloat(data[`pb_news_f${i}_h`], 1600),
-            shots: 2,
+            shots: hasP3 ? 3 : 2,
             slots,
           },
         },
@@ -276,7 +279,7 @@ frameSchema.statics.importFromWpJson = async function (data) {
 };
 
 /**
- * 5. Export seluruh frame dari MongoDB ke format JSON identik WordPress
+ * 5. Export seluruh frame dari MongoDB ke format JSON identik WordPress (termasuk p3 Newspaper)
  */
 frameSchema.statics.exportToWpJson = async function () {
   const { strip, news } = await this.getSortedFrames({ onlyActive: false });
@@ -306,7 +309,7 @@ frameSchema.statics.exportToWpJson = async function () {
     out[`pb_news_f${i}_digital_url`] = f.digital_url || '';
     out[`pb_news_f${i}_w`] = f.w;
     out[`pb_news_f${i}_h`] = f.h;
-    for (let j = 1; j <= 2; j++) {
+    for (let j = 1; j <= 3; j++) {
       const s = (f.slots && f.slots[`p${j}`]) || {};
       out[`pb_news_f${i}_p${j}_x`] = s.x ?? 0;
       out[`pb_news_f${i}_p${j}_y`] = s.y ?? 0;

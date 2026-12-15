@@ -493,6 +493,7 @@ exports.getFramesPage = async (req, res) => {
       const f = frameMap.get(`news_${i}`);
       const s1 = f?.slots?.p1;
       const s2 = f?.slots?.p2;
+      const s3 = f?.slots?.p3;
       const defaultSlots = {
         p1: s1
           ? {
@@ -510,6 +511,14 @@ exports.getFramesPage = async (req, res) => {
               h: toFloat(s2.h, 0),
             }
           : { x: 100, y: 1150, w: 400, h: 300 },
+        p3: s3
+          ? {
+              x: toFloat(s3.x, 0),
+              y: toFloat(s3.y, 0),
+              w: toFloat(s3.w, 0),
+              h: toFloat(s3.h, 0),
+            }
+          : { x: 0, y: 0, w: 0, h: 0 },
       };
       newsFrames.push({
         original_id: i,
@@ -588,7 +597,7 @@ exports.saveFramesAndSettings = async (req, res) => {
 
     for (let i = 1; i <= MAX_NEWS_SLOTS; i++) {
       const slots = {};
-      for (let j = 1; j <= 2; j++) {
+      for (let j = 1; j <= 3; j++) {
         slots[`p${j}`] = {
           x: toFloat(b[`news_f${i}_p${j}_x`], 0),
           y: toFloat(b[`news_f${i}_p${j}_y`], 0),
@@ -598,6 +607,7 @@ exports.saveFramesAndSettings = async (req, res) => {
       }
       const printUrl = String(b[`news_f${i}_url`] || '').trim();
       const digitalUrl = String(b[`news_f${i}_digital_url`] || '').trim();
+      const hasP3 = slots.p3.w > 0 && slots.p3.h > 0;
 
       bulkOps.push({
         updateOne: {
@@ -612,7 +622,7 @@ exports.saveFramesAndSettings = async (req, res) => {
               digital_url: digitalUrl || printUrl,
               w: toFloat(b[`news_f${i}_w`], 1200),
               h: toFloat(b[`news_f${i}_h`], 1600),
-              shots: 2,
+              shots: hasP3 ? 3 : 2,
               slots,
             },
           },

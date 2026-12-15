@@ -565,7 +565,7 @@ exports.getConfig = async (req, res) => {
   }
 };
 
-// 2. GET /wp-json/photobooth/v1/frames (Terfilter Otomatis oleh Event Aktif)
+// 2. GET /wp-json/photobooth/v1/frames (Terfilter Otomatis oleh Event Aktif & Dinamis 2–3 Kotak Newspaper)
 exports.getFrames = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -609,19 +609,23 @@ exports.getFrames = async (req, res) => {
       },
     }));
 
-    const news = newsDocs.map((f) => ({
-      original_id: f.original_id,
-      order: f.order,
-      url: f.url,
-      digital_url: f.digital_url || f.url,
-      w: toNum(f.w, 1200),
-      h: toNum(f.h, 1600),
-      shots: 2,
-      slots: {
-        p1: normalizeSlot(f.slots?.p1),
-        p2: normalizeSlot(f.slots?.p2),
-      },
-    }));
+    const news = newsDocs.map((f) => {
+      const p1 = normalizeSlot(f.slots?.p1);
+      const p2 = normalizeSlot(f.slots?.p2);
+      const p3 = normalizeSlot(f.slots?.p3);
+      const hasP3 = p3.w > 0 && p3.h > 0;
+
+      return {
+        original_id: f.original_id,
+        order: f.order,
+        url: f.url,
+        digital_url: f.digital_url || f.url,
+        w: toNum(f.w, 1200),
+        h: toNum(f.h, 1600),
+        shots: hasP3 ? 3 : 2,
+        slots: hasP3 ? { p1, p2, p3 } : { p1, p2 },
+      };
+    });
 
     return res.json({ success: true, data: { strip, news } });
   } catch (err) {
