@@ -3,6 +3,7 @@ const multer = require('multer');
 const { requireAuth } = require('../middlewares/auth');
 const ctrl = require('../controllers/adminController');
 const eventCtrl = require('../controllers/eventAdminController');
+const cameraRemoteCtrl = require('../controllers/cameraRemoteController');
 
 const router = express.Router();
 const uploadJson = multer({
@@ -19,6 +20,11 @@ router.get('/', (req, res) => res.redirect('/admin/sales'));
 router.get('/sales', ctrl.getSalesPage);
 router.get('/sales/export-excel', ctrl.exportSalesExcel);
 router.delete('/sales/:orderId', ctrl.deleteInvoice);
+
+// Remote Kamera Operator Realtime
+router.get('/camera-remote', cameraRemoteCtrl.renderRemotePage);
+router.get('/camera-remote/api/active', cameraRemoteCtrl.getActiveSessionsForAdmin);
+router.post('/camera-remote/api/command', cameraRemoteCtrl.sendCommandFromAdmin);
 
 // Event Mode CMS (Custom Event, HomeScreen, Moodboard Tablet, Filter Frame, & Branding Download)
 router.get('/events', eventCtrl.getEventsPage);

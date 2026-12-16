@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const ctrl = require('../controllers/nativeApiController');
+const cameraRemoteCtrl = require('../controllers/cameraRemoteController');
 
 const router = express.Router();
 const upload = multer({
@@ -28,5 +29,9 @@ router.post('/session/finalize', ctrl.finalizeSession);
 // Gerbang tunggu auto-print sebelum menampilkan QR di aplikasi tablet
 router.get('/session/print-status', ctrl.getPrintStatus);
 router.post('/session/release-qr-timeout', ctrl.releaseQrOnTimeout);
+
+// Remote Kamera Realtime (Tablet <-> Web Admin)
+router.post('/camera-remote/sync', cameraRemoteCtrl.syncFromTablet);
+router.post('/camera-remote/end', cameraRemoteCtrl.endFromTablet);
 
 module.exports = router;
