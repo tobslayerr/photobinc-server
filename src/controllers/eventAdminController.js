@@ -47,6 +47,15 @@ function toBool(val) {
   return val === true || val === 'true' || val === '1' || val === 'on' || val === 'yes';
 }
 
+function resolveSyncedAutoPrintMode(op = {}) {
+  const pkg = String(op.allowed_packages || 'both').toLowerCase();
+  const hasBrushSnap = Boolean(op.brush_snap_enabled || pkg === 'brush_snap');
+  if (pkg === 'brush_snap') return 'strip';
+  if (pkg === 'news' && hasBrushSnap) return 'both';
+  if (pkg === 'strip' || pkg === 'news' || pkg === 'both') return pkg;
+  return 'both';
+}
+
 function sanitizeHex(val, fallback) {
   const raw = String(val || '').trim();
   if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
@@ -162,6 +171,14 @@ function buildEmptyDraft(setting) {
       price_news: toInt(setting?.price_news, 20000),
       addon_strip_price: toInt(setting?.price_strip, 15000),
       addon_news_price: toInt(setting?.price_news, 20000),
+      brush_snap_enabled: false,
+      brush_snap_free: false,
+      price_brush_snap: toInt(setting?.price_brush_snap, 25000),
+      addon_brush_snap_price: toInt(setting?.price_brush_snap, 25000),
+      brush_snap_draw_timer_sec: Math.min(
+        600,
+        Math.max(0, toInt(setting?.brush_snap_draw_timer_sec, 90))
+      ),
       max_print_qty: 10,
       custom_qris_url: '',
       allow_vouchers: true,
@@ -211,12 +228,19 @@ exports.getEventsPage = async (req, res) => {
     });
 
     const globalScanner = resolveVoucherScannerSource(setting?.voucher_scanner_source, 'off');
+    const regBrushSnapPrice = Math.max(0, toInt(setting?.price_brush_snap, 25000));
+    const regBrushSnapTimer = Math.min(
+      600,
+      Math.max(0, toInt(setting?.brush_snap_draw_timer_sec, 90))
+    );
 
     const enrichedEvents = events.map((ev) => {
       const op = ev.operational || {};
       const accessMode = resolveEventAccessMode(op);
       const isFree = accessMode === 'free';
       const isVoucherOnly = accessMode === 'voucher_only';
+      const brushPrice = Math.max(0, toInt(op.price_brush_snap, regBrushSnapPrice));
+
       return {
         ...ev,
         operational: {
@@ -224,6 +248,14 @@ exports.getEventsPage = async (req, res) => {
           access_mode: accessMode,
           free_mode: isFree,
           voucher_only_mode: isVoucherOnly,
+          brush_snap_enabled: Boolean(op.brush_snap_enabled || op.allowed_packages === 'brush_snap'),
+          brush_snap_free: isFree ? true : Boolean(op.brush_snap_free),
+          price_brush_snap: brushPrice,
+          addon_brush_snap_price: Math.max(0, toInt(op.addon_brush_snap_price, brushPrice)),
+          brush_snap_draw_timer_sec: Math.min(
+            600,
+            Math.max(0, toInt(op.brush_snap_draw_timer_sec, regBrushSnapTimer))
+          ),
           allow_multi_voucher: op.allow_multi_voucher !== false,
           voucher_scanner_source: resolveVoucherScannerSource(
             op.voucher_scanner_source,
@@ -255,6 +287,7 @@ exports.getEventsPage = async (req, res) => {
       const accessMode = resolveEventAccessMode(op);
       const isFree = accessMode === 'free';
       const isVoucherOnly = accessMode === 'voucher_only';
+      const brushPrice = Math.max(0, toInt(op.price_brush_snap, regBrushSnapPrice));
 
       formEvent = {
         ...baseDraft,
@@ -265,6 +298,14 @@ exports.getEventsPage = async (req, res) => {
           access_mode: accessMode,
           free_mode: isFree,
           voucher_only_mode: isVoucherOnly,
+          brush_snap_enabled: Boolean(op.brush_snap_enabled || op.allowed_packages === 'brush_snap'),
+          brush_snap_free: isFree ? true : Boolean(op.brush_snap_free),
+          price_brush_snap: brushPrice,
+          addon_brush_snap_price: Math.max(0, toInt(op.addon_brush_snap_price, brushPrice)),
+          brush_snap_draw_timer_sec: Math.min(
+            600,
+            Math.max(0, toInt(op.brush_snap_draw_timer_sec, regBrushSnapTimer))
+          ),
           allow_multi_voucher: op.allow_multi_voucher !== false,
           voucher_scanner_source: resolveVoucherScannerSource(
             op.voucher_scanner_source,
@@ -329,12 +370,12 @@ exports.saveEventProfile = async (req, res) => {
       .map((s) => String(s || '').trim())
       .filter(Boolean);
 
-    const allowedPackages = ['strip', 'news', 'both'].includes(b.allowed_packages)
+    const allowedPackages = ['strip', 'news', 'both', 'brush_snap'].includes(b.allowed_packages)
       ? b.allowed_packages
       : 'both';
     const framesMode = b.frames_mode === 'selected' ? 'selected' : 'all';
 
-    if (framesMode === 'selected' && selectedFrameIds.length === 0) {
+    if (framesMode === 'selected' && allowedPackages !== 'brush_snap' && selectedFrameIds.length === 0) {
       return res.redirect(
         `/admin/events${eventId ? '?edit=' + encodeURIComponent(eventId) + '&' : '?'}err=` +
           encodeURIComponent('Pilih minimal 1 frame jika menggunakan mode "Frame Khusus Terpilih".')
@@ -355,6 +396,13 @@ exports.saveEventProfile = async (req, res) => {
     // Event Gratis & Wajib E-Voucher: sembunyikan Add-on di halaman Result (input cetak penuh di awal)
     const allowAddonReprint =
       isFreeMode || isVoucherOnlyMode ? false : toBool(b.allow_addon_reprint);
+
+    // Pengaturan Brush & Snap khusus Event
+    const brushSnapEnabled = allowedPackages === 'brush_snap' ? true : toBool(b.brush_snap_enabled);
+    const brushSnapFree = isFreeMode ? true : toBool(b.brush_snap_free);
+    const priceBrushSnap = Math.max(0, toInt(b.price_brush_snap, 25000));
+    const addonBrushSnapPrice = Math.max(0, toInt(b.addon_brush_snap_price, priceBrushSnap));
+    const brushSnapDrawTimerSec = Math.min(600, Math.max(0, toInt(b.brush_snap_draw_timer_sec, 90)));
 
     const uniqueSlug = await ensureUniqueSlug(b.slug || name, eventId || null);
 
@@ -395,6 +443,11 @@ exports.saveEventProfile = async (req, res) => {
         price_news: Math.max(0, toInt(b.price_news, 20000)),
         addon_strip_price: Math.max(0, toInt(b.addon_strip_price, 15000)),
         addon_news_price: Math.max(0, toInt(b.addon_news_price, 20000)),
+        brush_snap_enabled: brushSnapEnabled,
+        brush_snap_free: brushSnapFree,
+        price_brush_snap: priceBrushSnap,
+        addon_brush_snap_price: addonBrushSnapPrice,
+        brush_snap_draw_timer_sec: brushSnapDrawTimerSec,
         max_print_qty: Math.min(50, Math.max(1, toInt(b.max_print_qty, 10))),
         custom_qris_url: String(b.custom_qris_url || '').trim(),
         allow_vouchers: allowVouchers,
@@ -504,7 +557,7 @@ exports.saveEventProfile = async (req, res) => {
       const setting = await Setting.getGlobal();
       setting.active_event_id = savedDoc._id;
       if (savedDoc.operational?.sync_auto_print_mode) {
-        setting.auto_print_mode = savedDoc.operational.allowed_packages || 'both';
+        setting.auto_print_mode = resolveSyncedAutoPrintMode(savedDoc.operational);
       }
       await setting.save();
     }
@@ -536,7 +589,7 @@ exports.activateEventProfile = async (req, res) => {
     setting.active_event_id = target._id;
     let printSyncNote = '';
     if (target.operational?.sync_auto_print_mode) {
-      setting.auto_print_mode = target.operational.allowed_packages || 'both';
+      setting.auto_print_mode = resolveSyncedAutoPrintMode(target.operational);
       printSyncNote = ` (Mode Auto-Print Epson otomatis diset ke: ${setting.auto_print_mode.toUpperCase()})`;
     }
     await setting.save();

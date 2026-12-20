@@ -95,6 +95,7 @@ function normalizeSlot(slot) {
 
 function normalizeAllowedPackage(val) {
   const s = String(val || 'both').toLowerCase().trim();
+  if (s === 'brush_snap') return 'strip';
   if (s === 'strip' || s === 'news' || s === 'both') return s;
   return 'both';
 }
@@ -111,9 +112,68 @@ function isPackageAllowedByVoucher(packageType, voucherAllowed) {
   const v = normalizeAllowedPackage(voucherAllowed);
   const p = String(packageType || 'strip').toLowerCase().trim();
   if (v === 'both') return true;
-  if (v === 'strip') return p === 'strip' || p === 'strip_promo';
+  if (v === 'strip') return p === 'strip' || p === 'strip_promo' || p === 'brush_snap';
   if (v === 'news') return p === 'news' || p === 'newspaper';
   return true;
+}
+
+// Resolve konfigurasi efektif paket Brush & Snap (Mode Event override Mode Reguler)
+function resolveBrushSnapConfig(setting, activeEvent, effective) {
+  const regPrice = Math.max(0, toNum(setting?.price_brush_snap, 25000));
+  const regTimer = Math.min(600, Math.max(0, Math.floor(toNum(setting?.brush_snap_draw_timer_sec, 90))));
+
+  if (activeEvent) {
+    const op = activeEvent.operational || {};
+    const onlyBrushSnap = op.allowed_packages === 'brush_snap';
+    const enabled = Boolean(op.brush_snap_enabled || onlyBrushSnap);
+    const isFree = Boolean(effective.isFreeMode || op.brush_snap_free);
+    const useCustom = Boolean(op.use_custom_prices);
+    const basePrice = useCustom ? Math.max(0, toNum(op.price_brush_snap, regPrice)) : regPrice;
+    const baseAddon = useCustom ? Math.max(0, toNum(op.addon_brush_snap_price, basePrice)) : basePrice;
+    const drawTimerSec = Math.min(
+      600,
+      Math.max(0, Math.floor(toNum(op.brush_snap_draw_timer_sec, regTimer)))
+    );
+
+    return {
+      enabled,
+      only_brush_snap: onlyBrushSnap,
+      is_free: isFree,
+      price: isFree ? 0 : basePrice,
+      addon_price: isFree ? 0 : baseAddon,
+      draw_timer_sec: drawTimerSec,
+      canvas_w: 3750,
+      canvas_h: 5625,
+      paper_type: 'strip',
+      shots: 3,
+    };
+  }
+
+  const enabled = Boolean(setting?.brush_snap_enabled);
+  const isFree = Boolean(effective.isFreeMode || setting?.brush_snap_free);
+  return {
+    enabled,
+    only_brush_snap: false,
+    is_free: isFree,
+    price: isFree ? 0 : regPrice,
+    addon_price: isFree ? 0 : regPrice,
+    draw_timer_sec: regTimer,
+    canvas_w: 3750,
+    canvas_h: 5625,
+    paper_type: 'strip',
+    shots: 3,
+  };
+}
+
+function isRequestedPackageAllowed(rawPkg, effective, brushSnapCfg) {
+  const p = String(rawPkg || '').toLowerCase().trim();
+  if (p === 'brush_snap') {
+    return Boolean(brushSnapCfg.enabled);
+  }
+  if (brushSnapCfg.only_brush_snap) {
+    return false;
+  }
+  return isPackageAllowedForEvent(p, effective.allowedPackages);
 }
 
 function formatAllowedPackageLabel(allowedPkg) {
@@ -188,7 +248,7 @@ async function validateVoucherBatch({
   const docs = await Voucher.find({ code: { $in: codes } }).lean();
   const docMap = new Map(docs.map((d) => [d.code, d]));
 
-  let combinedAllowedPkg = effective.allowedPackages;
+  let combinedAllowedPkg = normalizeAllowedPackage(effective.allowedPackages);
   let totalQtyStrip = 0;
   let totalQtyNews = 0;
   let freeSheetsStrip = 0;
@@ -513,13 +573,14 @@ async function rollbackOrderVouchers(trx) {
   ).catch(() => {});
 }
 
-// 1. GET /wp-json/photobooth/v1/config (Terintegrasi 3 Mode Pembayaran, Event CMS, & Multi-Voucher)
+// 1. GET /wp-json/photobooth/v1/config (Terintegrasi 3 Mode Pembayaran, Event CMS, Multi-Voucher, & Brush & Snap)
 exports.getConfig = async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     const setting = await Setting.getGlobal();
     const activeEvent = await getActiveEvent(setting);
     const effective = resolveEffectiveConfig(setting, activeEvent);
+    const brushSnapCfg = resolveBrushSnapConfig(setting, activeEvent, effective);
     const isFreeMode = effective.isFreeMode;
     const isVoucherOnlyMode = Boolean(effective.isVoucherOnlyMode);
     const paymentMode = effective.paymentMode || 'manual_qris_cash';
@@ -540,9 +601,12 @@ exports.getConfig = async (req, res) => {
           strip: isFreeMode ? 0 : effective.prices.strip,
           news: isFreeMode ? 0 : effective.prices.news,
           strip_promo: isFreeMode ? 0 : effective.prices.strip_promo,
+          brush_snap: brushSnapCfg.price,
         },
         addon_strip_price: isFreeMode ? 0 : effective.prices.addon_strip,
         addon_news_price: isFreeMode ? 0 : effective.prices.addon_news,
+        addon_brush_snap_price: brushSnapCfg.addon_price,
+        brush_snap: brushSnapCfg,
         payment: {
           environment: effective.midtransEnvironment,
           payment_mode: paymentMode,
@@ -674,21 +738,27 @@ exports.validateVoucher = async (req, res) => {
     const setting = await Setting.getGlobal();
     const activeEvent = await getActiveEvent(setting);
     const effective = resolveEffectiveConfig(setting, activeEvent);
+    const brushSnapCfg = resolveBrushSnapConfig(setting, activeEvent, effective);
     const isVoucherOnly = Boolean(effective.isVoucherOnlyMode);
 
-    if (!isAutoPkg && !isPackageAllowedForEvent(rawPkgInput, effective.allowedPackages)) {
+    if (!isAutoPkg && !isRequestedPackageAllowed(rawPkgInput, effective, brushSnapCfg)) {
       return res.status(400).json({
         success: false,
-        message: 'Paket yang dipilih tidak tersedia pada event aktif saat ini.',
+        message: 'Paket yang dipilih tidak tersedia saat ini.',
       });
     }
 
-    if (effective.isFreeMode) {
+    if (effective.isFreeMode || (rawPkgInput === 'brush_snap' && brushSnapCfg.is_free)) {
       const targetPkg = isAutoPkg
         ? (effective.allowedPackages === 'news' ? 'news' : 'strip')
         : rawPkgInput;
       const isNews = targetPkg === 'news' || targetPkg === 'newspaper';
-      const origPrice = isNews ? effective.prices.news : effective.prices.strip;
+      const origPrice =
+        targetPkg === 'brush_snap'
+          ? brushSnapCfg.price
+          : isNews
+            ? effective.prices.news
+            : effective.prices.strip;
       const singleCode = codes[0] || 'FREE-MODE';
       return res.json({
         success: true,
@@ -701,7 +771,7 @@ exports.validateVoucher = async (req, res) => {
           vouchers: [],
           type: 'free',
           is_free: true,
-          allowed_package: effective.allowedPackages,
+          allowed_package: targetPkg === 'brush_snap' ? 'strip' : effective.allowedPackages,
           qty_strip: 1,
           strip_count: 2,
           qty_news: 1,
@@ -761,7 +831,12 @@ exports.validateVoucher = async (req, res) => {
       ? (rawPkgInput === 'newspaper' ? 'news' : rawPkgInput)
       : (combinedAllowedPkg === 'news' ? 'news' : 'strip');
     const isNews = resolvedPkg === 'news';
-    const unitPrice = isNews ? effective.prices.news : effective.prices.strip;
+    const unitPrice =
+      resolvedPkg === 'brush_snap'
+        ? brushSnapCfg.price
+        : isNews
+          ? effective.prices.news
+          : effective.prices.strip;
     const voucherPkgSheets = isNews ? totalQtyNews : totalQtyStrip;
 
     const requestedQty = isVoucherOnly
@@ -880,6 +955,7 @@ exports.createTransaction = async (req, res) => {
     const setting = await Setting.getGlobal();
     const activeEvent = await getActiveEvent(setting);
     const effective = resolveEffectiveConfig(setting, activeEvent);
+    const brushSnapCfg = resolveBrushSnapConfig(setting, activeEvent, effective);
     const isFreeMode = effective.isFreeMode;
     const isVoucherOnlyMode = Boolean(effective.isVoucherOnlyMode);
 
@@ -891,10 +967,10 @@ exports.createTransaction = async (req, res) => {
     const parentOrderId = req.body.parent_order_id ? String(req.body.parent_order_id).trim() : null;
     const frameInfo = String(req.body.frame_info || '').trim();
 
-    if (!isPackageAllowedForEvent(rawPkg, effective.allowedPackages)) {
+    if (!isRequestedPackageAllowed(rawPkg, effective, brushSnapCfg)) {
       return res.status(400).json({
         success: false,
-        message: 'Paket yang dipilih tidak tersedia pada event aktif saat ini.',
+        message: 'Paket yang dipilih tidak tersedia saat ini.',
       });
     }
 
@@ -924,7 +1000,13 @@ exports.createTransaction = async (req, res) => {
       packageType = 'strip_promo';
       unitPrice = isAddon ? effective.prices.addon_strip : effective.prices.strip_promo;
       chosenPackageLabel = 'Photostrip Promo';
+    } else if (rawPkg === 'brush_snap') {
+      packageType = 'brush_snap';
+      unitPrice = isAddon ? brushSnapCfg.addon_price : brushSnapCfg.price;
+      chosenPackageLabel = 'Brush & Snap 4R';
     }
+
+    const isPkgFreeMode = isFreeMode || (packageType === 'brush_snap' && brushSnapCfg.is_free);
 
     const rand3 = Math.floor(100 + Math.random() * 900);
     const prefixTag = isAddon ? 'PB-ADDON' : 'PB-APP';
@@ -932,7 +1014,7 @@ exports.createTransaction = async (req, res) => {
 
     let printQty = resolveRequestedPrintQty(req.body, packageType, 1, effective.maxPrintQty);
 
-    if (isVoucherOnlyMode && !isAddon && voucherCodes.length === 0) {
+    if (isVoucherOnlyMode && !isPkgFreeMode && !isAddon && voucherCodes.length === 0) {
       return res.status(400).json({
         success: false,
         message: 'Event ini menggunakan Mode Wajib E-Voucher. Silakan masukkan kode voucher terlebih dahulu.',
@@ -947,11 +1029,11 @@ exports.createTransaction = async (req, res) => {
     let appliedVoucherType = '';
     let claimedCodeList = [];
 
-    if (isFreeMode) {
+    if (isPkgFreeMode) {
       finalPrice = 0;
       discountAmount = originalSubtotal;
       isFree = true;
-      appliedVoucherType = 'free_mode';
+      appliedVoucherType = isFreeMode ? 'free_mode' : 'brush_snap_free';
     } else if (voucherCodes.length > 0 && !isAddon) {
       if (!effective.allowVouchers && !isVoucherOnlyMode) {
         return res.status(400).json({
@@ -1075,7 +1157,7 @@ exports.createTransaction = async (req, res) => {
     } else if (printQty > 1) {
       labelParts.push(`(${printQty}x)`);
     }
-    if (isFreeMode) {
+    if (isPkgFreeMode) {
       labelParts.push('(MODE GRATIS)');
     } else if (voucherApplied) {
       const vTag =
@@ -1110,10 +1192,10 @@ exports.createTransaction = async (req, res) => {
     let expirySeconds = expiryMinutes * 60;
 
     if (isFree) {
-      resolvedPaymentMode = isFreeMode ? 'free' : 'voucher';
-      resolvedPaymentChannel = isFreeMode ? 'gratis' : 'voucher';
+      resolvedPaymentMode = isPkgFreeMode ? 'free' : 'voucher';
+      resolvedPaymentChannel = isPkgFreeMode ? 'gratis' : 'voucher';
       requiresOperatorApproval = false;
-      paymentMethod = isFreeMode ? getSafeFreePaymentMethod() : 'voucher';
+      paymentMethod = isPkgFreeMode ? getSafeFreePaymentMethod() : 'voucher';
     } else if (activePaymentMode === 'manual_qris_cash') {
       resolvedPaymentChannel = requestedChannel === 'cash' ? 'cash' : 'manual_qris';
       requiresOperatorApproval = true;
@@ -1197,9 +1279,9 @@ exports.createTransaction = async (req, res) => {
       event_name: activeEvent ? activeEvent.name : '',
       package_name: dbPackageName,
       frame_info: frameInfo,
-      unit_price: isFreeMode ? 0 : unitPrice,
-      original_amount: isFreeMode ? 0 : originalSubtotal,
-      discount_amount: isFreeMode ? 0 : discountAmount,
+      unit_price: isPkgFreeMode ? 0 : unitPrice,
+      original_amount: isPkgFreeMode ? 0 : originalSubtotal,
+      discount_amount: isPkgFreeMode ? 0 : discountAmount,
       voucher_code: voucherApplied ? joinedVoucherCode : '',
       voucher_codes: voucherApplied ? claimedCodeList : [],
       voucher_count: voucherApplied ? claimedCodeList.length : 0,
@@ -1253,7 +1335,7 @@ exports.createTransaction = async (req, res) => {
               : effective.qrisUrl,
         expires_at: paymentExpiresAt ? paymentExpiresAt.toISOString() : null,
         expiry_seconds: isMidtransQris ? expirySeconds : 0,
-        free_mode: isFreeMode,
+        free_mode: isPkgFreeMode,
         voucher_only_mode: isVoucherOnlyMode,
         order_id: orderId,
         parent_order_id: parentOrderId,
@@ -1262,18 +1344,18 @@ exports.createTransaction = async (req, res) => {
         qty: printQty,
         print_qty: printQty,
         strip_count: stripCount,
-        unit_price: isFreeMode ? 0 : unitPrice,
+        unit_price: isPkgFreeMode ? 0 : unitPrice,
         voucher_code: voucherApplied ? joinedVoucherCode : '',
         voucher_codes: voucherApplied ? claimedCodeList : [],
         voucher_count: voucherApplied ? claimedCodeList.length : 0,
         voucher_type: appliedVoucherType,
-        original_price: isFreeMode ? 0 : originalSubtotal,
-        discount: isFreeMode ? 0 : discountAmount,
+        original_price: isPkgFreeMode ? 0 : originalSubtotal,
+        discount: isPkgFreeMode ? 0 : discountAmount,
         final_price: finalPrice,
         price: finalPrice,
         is_free: isFree,
         status: initialStatus,
-        message: isFreeMode
+        message: isPkgFreeMode
           ? `Mode Gratis aktif (${qtyDisplayText})! Silakan langsung masuk ke sesi foto.`
           : isFree
             ? `${claimedCodeList.length > 1 ? `${claimedCodeList.length} E-Voucher` : 'E-Voucher'} berhasil diklaim (${qtyDisplayText}). Langsung masuk ke sesi foto!`
@@ -1818,6 +1900,7 @@ exports.queuePrintEarly = async (req, res) => {
 
     const activeEvent = await getActiveEvent(setting);
     const effective = resolveEffectiveConfig(setting, activeEvent);
+    const brushSnapCfg = resolveBrushSnapConfig(setting, activeEvent, effective);
 
     let printUrl = existingPrintAsset?.url || directPrintUrl;
     let printFileId = existingPrintAsset?.fileId || directFileId;
@@ -1994,11 +2077,13 @@ exports.queuePrintEarly = async (req, res) => {
       finalUploadStatus = existingOrder.media_upload_status || 'uploading';
       finalExpectedCount = parseNonNegInt(existingOrder.expected_media_count, 0);
     } else {
-      const isFreeMode = effective.isFreeMode;
+      const normalizedPkg = pkg.toLowerCase();
+      const isFreeMode = effective.isFreeMode || (normalizedPkg === 'brush_snap' && brushSnapCfg.is_free);
 
       let unitPrice = effective.prices.strip;
-      if (pkg === 'news') unitPrice = effective.prices.news;
-      else if (pkg === 'strip_promo') unitPrice = effective.prices.strip_promo;
+      if (normalizedPkg === 'news') unitPrice = effective.prices.news;
+      else if (normalizedPkg === 'strip_promo') unitPrice = effective.prices.strip_promo;
+      else if (normalizedPkg === 'brush_snap') unitPrice = brushSnapCfg.price;
 
       const totalAmount = isFreeMode ? 0 : unitPrice * resolvedQty;
       const galleryCount = countGalleryAssets(incomingMediaAssets);
@@ -2237,6 +2322,7 @@ exports.finalizeSession = async (req, res) => {
 
     const activeEvent = await getActiveEvent(setting);
     const effective = resolveEffectiveConfig(setting, activeEvent);
+    const brushSnapCfg = resolveBrushSnapConfig(setting, activeEvent, effective);
 
     const assetMap = new Map(assetDocs.map((a) => [a.filename, a]));
 
@@ -2370,11 +2456,13 @@ exports.finalizeSession = async (req, res) => {
         !setting.auto_print_wait_qr;
       responseWaitForPrint = !responseQrReleased;
     } else {
-      const isFreeMode = effective.isFreeMode;
+      const normalizedPkg = pkg.toLowerCase();
+      const isFreeMode = effective.isFreeMode || (normalizedPkg === 'brush_snap' && brushSnapCfg.is_free);
 
       let unitPrice = effective.prices.strip;
-      if (pkg === 'news') unitPrice = effective.prices.news;
-      else if (pkg === 'strip_promo') unitPrice = effective.prices.strip_promo;
+      if (normalizedPkg === 'news') unitPrice = effective.prices.news;
+      else if (normalizedPkg === 'strip_promo') unitPrice = effective.prices.strip_promo;
+      else if (normalizedPkg === 'brush_snap') unitPrice = brushSnapCfg.price;
 
       const totalAmount = isFreeMode ? 0 : unitPrice * resolvedQty;
 

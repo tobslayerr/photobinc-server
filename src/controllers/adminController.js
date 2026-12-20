@@ -77,6 +77,7 @@ function getBaseUrl(req) {
 
 function normalizeBasePackage(pkgName = '') {
   const low = String(pkgName).toLowerCase().trim();
+  if (low.startsWith('brush_snap')) return 'BRUSH_SNAP';
   if (low.startsWith('strip_promo')) return 'STRIP_PROMO';
   if (low.startsWith('news')) return 'NEWS';
   return 'STRIP';
@@ -148,8 +149,8 @@ exports.getSalesPage = async (req, res) => {
     const groupedMap = new Map();
 
     let totalRevenue = 0;
-    const chartPackages = { STRIP: 0, NEWS: 0, STRIP_PROMO: 0 };
-    const chartAddons = { STRIP: 0, NEWS: 0, STRIP_PROMO: 0 };
+    const chartPackages = { STRIP: 0, NEWS: 0, STRIP_PROMO: 0, BRUSH_SNAP: 0 };
+    const chartAddons = { STRIP: 0, NEWS: 0, STRIP_PROMO: 0, BRUSH_SNAP: 0 };
     const chartFrames = {};
 
     for (const row of transactions) {
@@ -588,6 +589,16 @@ exports.saveFramesAndSettings = async (req, res) => {
     setting.price_news = toInt(b.price_news, 20000);
     setting.price_strip_promo = toInt(b.price_strip_promo, 12000);
     setting.timer = toInt(b.timer, 6);
+    if (b.brush_snap_config_submitted === '1' || b.price_brush_snap !== undefined) {
+      setting.brush_snap_enabled = parseBoolInput(b.brush_snap_enabled, false);
+      setting.brush_snap_free = parseBoolInput(b.brush_snap_free, false);
+      setting.price_brush_snap = Math.max(0, toInt(b.price_brush_snap, 25000));
+      setting.brush_snap_draw_timer_sec = Math.min(
+        600,
+        Math.max(0, toInt(b.brush_snap_draw_timer_sec, 90))
+      );
+    }
+
     await setting.save();
 
     const bulkOps = [];

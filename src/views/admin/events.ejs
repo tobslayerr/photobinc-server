@@ -25,6 +25,7 @@
   .ev-pill-paid { background: #dbeafe; color: #1e40af; }
   .ev-pill-pkg { background: #fef3c7; color: #92400e; }
   .ev-pill-scan { background: #ede9fe; color: #5b21b6; }
+  .ev-pill-brush { background: #fce7f3; color: #9d174d; border: 1px solid #f9a8d4; }
 
   .ev-grid-list {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 14px; margin-bottom: 24px;
@@ -96,6 +97,26 @@
   .access-mode-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 900; color: #0f172a; }
   .access-mode-head input { width: 16px; height: 16px; accent-color: #6366f1; }
   .access-mode-desc { font-size: 11.5px; color: #475569; line-height: 1.38; font-weight: 600; }
+
+  /* PANEL PENGATURAN BRUSH & SNAP KHUSUS EVENT */
+  .brush-snap-ops-box {
+    background: linear-gradient(135deg, #f5f3ff 0%, #fdf2f8 100%);
+    border: 1.5px solid #c4b5fd;
+    border-radius: 11px;
+    padding: 13px 14px;
+    margin-bottom: 12px;
+  }
+  .brush-snap-ops-title {
+    font-size: 12.5px;
+    font-weight: 900;
+    color: #5b21b6;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 
   /* PANEL PENGATURAN VOUCHER & SCANNER QR */
   .voucher-ops-box {
@@ -315,13 +336,20 @@
       <% if (activeEvent) {
         const activeAccess = activeEvent.operational?.access_mode || (activeEvent.operational?.voucher_only_mode ? 'voucher_only' : (activeEvent.operational?.free_mode ? 'free' : 'paid'));
         const activeScanner = activeEvent.operational?.voucher_scanner_source || 'off';
+        const activeBrush = Boolean(activeEvent.operational?.brush_snap_enabled || activeEvent.operational?.allowed_packages === 'brush_snap');
       %>
         <%= activeAccess === 'voucher_only' ? 'Mode WAJIB E-VOUCHER' : (activeAccess === 'free' ? 'Mode GRATIS (Tanpa Voucher)' : 'Mode BERBAYAR + Voucher') %> &bull;
-        Paket: <strong><%= String(activeEvent.operational?.allowed_packages || 'both').toUpperCase() %></strong> &bull;
-        Scanner QR: <strong><%= SCANNER_LABELS[activeScanner] || 'Manual Saja' %></strong> &bull;
+        Paket: <strong><%= String(activeEvent.operational?.allowed_packages || 'both').toUpperCase() %></strong>
+        <% if (activeBrush) { %>
+          &bull; <strong>🎨 BRUSH &amp; SNAP AKTIF (<%= activeEvent.operational?.brush_snap_draw_timer_sec || 0 %>s)</strong>
+        <% } %>
+        &bull; Scanner QR: <strong><%= SCANNER_LABELS[activeScanner] || 'Manual Saja' %></strong> &bull;
         Layout Home: <strong><%= String(activeEvent.home_screen?.layout_preset || 'classic').toUpperCase() %></strong>
       <% } else { %>
         Semua pengaturan tablet &amp; halaman download menggunakan konfigurasi global dari menu Frame &amp; Payment.
+        <% if (setting && setting.brush_snap_enabled) { %>
+          &bull; <strong>🎨 Brush &amp; Snap Reguler: AKTIF (<%= setting.brush_snap_free ? 'GRATIS' : ('Rp ' + Number(setting.price_brush_snap || 25000).toLocaleString('id-ID')) %>, Timer <%= setting.brush_snap_draw_timer_sec || 0 %>s)</strong>
+        <% } %>
       <% } %>
     </p>
   </div>
@@ -350,6 +378,7 @@
     <% events.forEach(function(ev) {
       const evAccess = ev.operational?.access_mode || (ev.operational?.voucher_only_mode ? 'voucher_only' : (ev.operational?.free_mode ? 'free' : 'paid'));
       const evScanner = ev.operational?.voucher_scanner_source || 'off';
+      const evBrush = Boolean(ev.operational?.brush_snap_enabled || ev.operational?.allowed_packages === 'brush_snap');
     %>
       <div class="ev-item-card <%= ev.is_active ? 'is-active' : '' %>">
         <div class="ev-item-head">
@@ -376,6 +405,11 @@
           <span class="ev-pill ev-pill-pkg">
             Paket: <%= String(ev.operational?.allowed_packages || 'both').toUpperCase() %>
           </span>
+          <% if (evBrush) { %>
+            <span class="ev-pill ev-pill-brush">
+              🎨 BRUSH &amp; SNAP <%= ev.operational?.brush_snap_free ? '(GRATIS)' : '' %> • <%= ev.operational?.brush_snap_draw_timer_sec || 0 %>s
+            </span>
+          <% } %>
           <% if (evScanner !== 'off' && evAccess !== 'free') { %>
             <span class="ev-pill ev-pill-scan">
               <i class="ri-qr-scan-2-line"></i> <%= SCANNER_LABELS[evScanner] %>
@@ -486,15 +520,57 @@
     <div class="cms-grid-2">
       <div class="cms-field">
         <label for="ev-allowed-pkg">Paket yang Diizinkan di Tablet</label>
-        <select id="ev-allowed-pkg" name="allowed_packages" onchange="updateSmartFlowPreview()">
+        <select id="ev-allowed-pkg" name="allowed_packages" onchange="onBrushSnapConfigChange()">
           <option value="both" <%= formEvent.operational.allowed_packages === 'both' ? 'selected' : '' %>>Keduanya (Strip 4R + Newspaper A4)</option>
           <option value="strip" <%= formEvent.operational.allowed_packages === 'strip' ? 'selected' : '' %>>Strip 4R Saja</option>
           <option value="news" <%= formEvent.operational.allowed_packages === 'news' ? 'selected' : '' %>>Newspaper A4 Saja</option>
+          <option value="brush_snap" <%= formEvent.operational.allowed_packages === 'brush_snap' ? 'selected' : '' %>>🎨 Brush &amp; Snap 4R Saja (Lukis Frame Sendiri)</option>
         </select>
       </div>
       <div class="cms-field">
         <label for="ev-max-qty">Batas Maksimal Cetak per Sesi (1–50 lembar = 2–100 Strip 4R)</label>
         <input type="number" id="ev-max-qty" name="max_print_qty" min="1" max="50" value="<%= formEvent.operational.max_print_qty %>" />
+      </div>
+    </div>
+
+    <!-- PENGATURAN PAKET BRUSH & SNAP 4R KHUSUS EVENT -->
+    <div class="brush-snap-ops-box" id="ev-brush-snap-box">
+      <div class="brush-snap-ops-title">
+        <span><i class="ri-brush-fill"></i> Pengaturan Paket BRUSH &amp; SNAP 4R (Kanvas 3750×5625 px + Garis Potong Tengah + Stylus)</span>
+        <span style="font-size:11px; color:#7c3aed;">Cetak ke EPSON_STRIP_4R</span>
+      </div>
+      <div class="cms-grid-3" style="align-items:end; margin-bottom:10px;">
+        <label class="cms-check-row" id="row-ev-brush-enabled" style="margin-bottom:0; background:#fff;">
+          <input type="checkbox" id="chk-ev-brush-enabled" name="brush_snap_enabled" value="1" <%= (formEvent.operational.brush_snap_enabled || formEvent.operational.allowed_packages === 'brush_snap') ? 'checked' : '' %> onchange="onBrushSnapConfigChange()" />
+          <div>
+            <span>Aktifkan Brush &amp; Snap</span>
+            <span class="cms-check-sub" id="ev-brush-enabled-hint">Bisa digabung dengan Strip/Newspaper</span>
+          </div>
+        </label>
+
+        <label class="cms-check-row" id="row-ev-brush-free" style="margin-bottom:0; background:#fff;">
+          <input type="checkbox" id="chk-ev-brush-free" name="brush_snap_free" value="1" <%= formEvent.operational.brush_snap_free ? 'checked' : '' %> onchange="onBrushSnapConfigChange()" />
+          <div>
+            <span>Gratis Khusus Brush &amp; Snap</span>
+            <span class="cms-check-sub" id="ev-brush-free-hint">Rp 0 walau paket lain berbayar</span>
+          </div>
+        </label>
+
+        <div class="cms-field" style="margin-bottom:0;">
+          <label for="ev-brush-timer">Timer Melukis Stylus (Detik, 0 = Tanpa Batas)</label>
+          <input type="number" id="ev-brush-timer" name="brush_snap_draw_timer_sec" min="0" max="600" value="<%= formEvent.operational.brush_snap_draw_timer_sec !== undefined ? formEvent.operational.brush_snap_draw_timer_sec : 90 %>" oninput="updateSmartFlowPreview()" />
+        </div>
+      </div>
+
+      <div class="cms-grid-2" id="ev-brush-price-row">
+        <div class="cms-field" style="margin-bottom:0;">
+          <label for="ev-price-brush-snap">Harga Brush &amp; Snap Event (Rp / 2 Strip = 1 lbr 4R)</label>
+          <input type="number" id="ev-price-brush-snap" min="0" name="price_brush_snap" value="<%= formEvent.operational.price_brush_snap !== undefined ? formEvent.operational.price_brush_snap : 25000 %>" oninput="autoEnableCustomPrice()" />
+        </div>
+        <div class="cms-field" style="margin-bottom:0;">
+          <label for="ev-addon-brush-snap">Harga Add-on Brush &amp; Snap (/ 2 Strip = 1 lbr 4R)</label>
+          <input type="number" id="ev-addon-brush-snap" min="0" name="addon_brush_snap_price" value="<%= formEvent.operational.addon_brush_snap_price !== undefined ? formEvent.operational.addon_brush_snap_price : 25000 %>" oninput="autoEnableCustomPrice()" />
+        </div>
       </div>
     </div>
 
@@ -595,10 +671,14 @@
   </div>
 
   <!-- 2. FILTER FRAME KHUSUS EVENT -->
-  <div class="cms-card">
+  <div class="cms-card" id="section-frame-filter-card">
     <h2 class="cms-card-title">
       <span><i class="ri-layout-masonry-fill" style="color:#ec4899;"></i> 2. Pengaturan Frame Khusus Event</span>
     </h2>
+
+    <div id="brush-only-frame-notice" style="display:none; padding:10px 14px; border-radius:9px; background:#f5f3ff; border:1.5px solid #c4b5fd; color:#5b21b6; font-size:12.5px; font-weight:700; margin-bottom:10px;">
+      🎨 Event ini menggunakan mode <b>Brush &amp; Snap 4R Saja</b> — tamu akan melukis frame sendiri di kanvas 3750×5625 px sehingga tidak memerlukan template PNG statis.
+    </div>
 
     <div class="cms-field">
       <label for="frames-mode-select">Sumber Daftar Frame di Tablet</label>
@@ -1054,6 +1134,71 @@
     return checked ? checked.value : 'paid';
   }
 
+  function autoEnableCustomPrice() {
+    const chk = document.getElementById('chk-custom-price');
+    if (chk && !chk.checked) {
+      chk.checked = true;
+      toggleCustomPriceBox();
+    }
+  }
+
+  function onBrushSnapConfigChange() {
+    const pkg = document.getElementById('ev-allowed-pkg')?.value || 'both';
+    const accessMode = getSelectedAccessMode();
+    const isGlobalEventFree = accessMode === 'free';
+    const onlyBrush = pkg === 'brush_snap';
+
+    const chkEnabled = document.getElementById('chk-ev-brush-enabled');
+    const rowEnabled = document.getElementById('row-ev-brush-enabled');
+    const enabledHint = document.getElementById('ev-brush-enabled-hint');
+
+    const chkFree = document.getElementById('chk-ev-brush-free');
+    const rowFree = document.getElementById('row-ev-brush-free');
+    const freeHint = document.getElementById('ev-brush-free-hint');
+
+    const priceRow = document.getElementById('ev-brush-price-row');
+    const brushNotice = document.getElementById('brush-only-frame-notice');
+
+    if (chkEnabled && rowEnabled) {
+      if (onlyBrush) {
+        chkEnabled.checked = true;
+        rowEnabled.style.opacity = '0.78';
+        rowEnabled.style.pointerEvents = 'none';
+        if (enabledHint) enabledHint.textContent = 'Otomatis aktif (mode Brush & Snap Saja)';
+      } else {
+        rowEnabled.style.opacity = '1';
+        rowEnabled.style.pointerEvents = 'auto';
+        if (enabledHint) enabledHint.textContent = 'Bisa digabung dengan Strip/Newspaper';
+      }
+    }
+
+    const isBrushOn = Boolean(chkEnabled?.checked || onlyBrush);
+
+    if (chkFree && rowFree) {
+      if (isGlobalEventFree) {
+        chkFree.checked = true;
+        rowFree.style.opacity = '0.68';
+        rowFree.style.pointerEvents = 'none';
+        if (freeHint) freeHint.textContent = 'Otomatis gratis mengikuti Mode Gratis Event';
+      } else {
+        rowFree.style.opacity = isBrushOn ? '1' : '0.45';
+        rowFree.style.pointerEvents = isBrushOn ? 'auto' : 'none';
+        if (freeHint) freeHint.textContent = 'Rp 0 walau paket lain berbayar';
+      }
+    }
+
+    const isBrushFree = Boolean(isGlobalEventFree || chkFree?.checked);
+    if (priceRow) {
+      priceRow.style.opacity = !isBrushOn || isBrushFree ? '0.45' : '1';
+    }
+
+    if (brushNotice) {
+      brushNotice.style.display = onlyBrush ? 'block' : 'none';
+    }
+
+    updateSmartFlowPreview();
+  }
+
   function onVoucherOptionChange() {
     const mode = getSelectedAccessMode();
     const allowV = mode === 'voucher_only' || (mode === 'paid' && document.getElementById('chk-allow-vouchers')?.checked);
@@ -1111,6 +1256,7 @@
       }
     }
 
+    onBrushSnapConfigChange();
     onVoucherOptionChange();
   }
 
@@ -1146,6 +1292,10 @@
     const allowMulti = document.getElementById('chk-allow-multi-voucher')?.checked;
     const scannerSrc = document.getElementById('ev-voucher-scanner')?.value || 'off';
     const framesMode = document.getElementById('frames-mode-select').value;
+    const brushEnabled = pkg === 'brush_snap' || Boolean(document.getElementById('chk-ev-brush-enabled')?.checked);
+    const brushFree = isFree || Boolean(document.getElementById('chk-ev-brush-free')?.checked);
+    const brushTimer = parseInt(document.getElementById('ev-brush-timer')?.value || '90', 10) || 0;
+    const timerTxt = brushTimer > 0 ? `${brushTimer}d` : 'Bebas';
 
     let stripCount = GLOBAL_STRIP_COUNT;
     let newsCount = GLOBAL_NEWS_COUNT;
@@ -1167,18 +1317,29 @@
             ? 'Scan QR Cam Belakang / Manual'
             : 'Input Manual';
 
-    if (isVoucherOnly) {
-      const multiTag = allowMulti ? 'Multi-Voucher (mis. 3 kode = 6 Strip / 3 Koran)' : '1 Voucher';
-      outEl.textContent = pkg === 'both'
-        ? `Home → ${scanTag} (${multiTag}) → Pilih Paket → Pilih Frame (jika >1) → Kamera (Notif Siapkan Kertas ke Operator, Tanpa Add-on di Result)`
-        : `Home → ${scanTag} (${multiTag}, ${pkg === 'news' ? 'Newspaper' : 'Strip'}) → Pilih Frame (jika >1) → Kamera (Notif Siapkan Kertas ke Operator, Tanpa Add-on di Result)`;
+    if (pkg === 'brush_snap') {
+      outEl.textContent = brushFree
+        ? `Home → Atur Qty 4R (Gratis) → Kamera (3 Pose) → 🎨 Studio Brush & Snap (Latar Solid/Gradasi + Kuas Stylus, Timer ${timerTxt}) → Cetak 4R & QR`
+        : isVoucherOnly
+          ? `Home → ${scanTag} (E-Voucher) → Kamera (3 Pose) → 🎨 Studio Brush & Snap (Timer ${timerTxt}) → Cetak 4R & QR`
+          : `Home → Qty & Pembayaran QRIS → Kamera (3 Pose) → 🎨 Studio Brush & Snap (Timer ${timerTxt}) → Cetak 4R & QR`;
       return;
     }
 
-    if (pkg === 'both') {
+    const brushTag = brushEnabled ? ` + 🎨 Brush & Snap (Timer ${timerTxt}${brushFree ? ', Gratis' : ''})` : '';
+
+    if (isVoucherOnly) {
+      const multiTag = allowMulti ? 'Multi-Voucher (mis. 3 kode = 6 Strip / 3 Koran)' : '1 Voucher';
+      outEl.textContent = pkg === 'both' || brushEnabled
+        ? `Home → ${scanTag} (${multiTag}) → Pilih Paket${brushTag} → Kamera → Editor/Studio Lukis`
+        : `Home → ${scanTag} (${multiTag}, ${pkg === 'news' ? 'Newspaper' : 'Strip'}) → Pilih Frame (jika >1) → Kamera`;
+      return;
+    }
+
+    if (pkg === 'both' || brushEnabled) {
       outEl.textContent = isFree
-        ? 'Home → Pilih Paket (Strip kelipatan 2 / News) → Pilih Frame & Qty di awal → Kamera (Gratis, Tanpa Add-on di Result)'
-        : `Home → Pilih Paket → (Opsional Voucher: ${scanTag}, Qty bebas) → Pilih Frame (jika >1) → Pembayaran QRIS → Kamera`;
+        ? `Home → Pilih Paket (${pkg.toUpperCase()}${brushTag}) → Pilih Frame/Qty di awal → Kamera → Editor/Studio Lukis`
+        : `Home → Pilih Paket (${pkg.toUpperCase()}${brushTag}) → (Opsional Voucher: ${scanTag}) → Pembayaran QRIS → Kamera`;
       return;
     }
 

@@ -76,6 +76,14 @@ const settingSchema = new mongoose.Schema(
     price_strip_promo: { type: Number, default: 12000 },
     timer: { type: Number, default: 6 },
 
+    // =========================================================================
+    // PAKET BRUSH & SNAP 4R (3750x5625px — LUKIS FRAME SENDIRI DENGAN STYLUS)
+    // =========================================================================
+    brush_snap_enabled: { type: Boolean, default: false },
+    brush_snap_free: { type: Boolean, default: false },
+    price_brush_snap: { type: Number, default: 25000, min: 0 },
+    brush_snap_draw_timer_sec: { type: Number, default: 90, min: 0, max: 600 }, // 0 = tanpa batas waktu
+
     global_voucher_expiry_iso: { type: String, default: '2026-12-31T23:59' },
     global_voucher_expiry_ts: { type: Number, default: 1798736340 },
     global_voucher_expiry_label: { type: String, default: '31 Des 2026, 23:59 WIB' },
@@ -282,6 +290,10 @@ settingSchema.statics.getGlobal = async function () {
       print_first_enabled: true,
       allow_multi_voucher: true,
       voucher_scanner_source: 'off',
+      brush_snap_enabled: false,
+      brush_snap_free: false,
+      price_brush_snap: 25000,
+      brush_snap_draw_timer_sec: 90,
     });
     return doc;
   }
@@ -299,16 +311,14 @@ settingSchema.statics.getGlobal = async function () {
     if (!rawVal) continue;
     const res = decryptSecretWithMeta(rawVal);
     if (res.decryptedWithFallback && res.value) {
-      // Otomatis re-enkripsi key lama memakai CREDENTIAL_ENCRYPTION_KEY terbaru
       doc[field] = encryptSecret(res.value);
       dirty = true;
     } else if (res.corrupted) {
-      // Hapus ciphertext lama yang sudah tidak bisa didekripsi agar log berhenti error
       doc[field] = '';
       dirty = true;
     }
   }
-  // Migrasi otomatis kredensial plaintext lama ke penyimpanan AES-256-GCM terpisah
+
   if (doc.midtrans_server_key && String(doc.midtrans_server_key).trim()) {
     const rawKey = String(doc.midtrans_server_key).trim();
     const targetEnv = rawKey.startsWith('SB-')
@@ -382,6 +392,25 @@ settingSchema.statics.getGlobal = async function () {
   }
   if (!doc.voucher_scanner_source) {
     doc.voucher_scanner_source = 'off';
+    dirty = true;
+  }
+  if (typeof doc.brush_snap_enabled !== 'boolean') {
+    doc.brush_snap_enabled = false;
+    dirty = true;
+  }
+  if (typeof doc.brush_snap_free !== 'boolean') {
+    doc.brush_snap_free = false;
+    dirty = true;
+  }
+  if (!Number.isFinite(Number(doc.price_brush_snap)) || Number(doc.price_brush_snap) < 0) {
+    doc.price_brush_snap = 25000;
+    dirty = true;
+  }
+  if (
+    !Number.isFinite(Number(doc.brush_snap_draw_timer_sec)) ||
+    Number(doc.brush_snap_draw_timer_sec) < 0
+  ) {
+    doc.brush_snap_draw_timer_sec = 90;
     dirty = true;
   }
   if (dirty) {

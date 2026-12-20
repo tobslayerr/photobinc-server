@@ -13,6 +13,7 @@ const AVAILABLE_APP_FONTS = [
 
 const VALID_VOUCHER_SCANNER_SOURCES = new Set(['off', 'tablet_front', 'tablet_back', 'dslr']);
 const VALID_PAYMENT_MODES = new Set(['manual_qris_cash', 'midtrans_qris', 'midtrans_qris_cash']);
+const VALID_ALLOWED_PACKAGES = new Set(['strip', 'news', 'both', 'brush_snap']);
 
 const THEME_PRESETS = {
   photobinc_default: {
@@ -184,6 +185,56 @@ function resolveSettingPaymentMeta(setting = {}) {
     paymentExpiryMinutes,
     midtransEnvironment,
     midtransReady: Boolean(creds?.hasServerKey),
+  };
+}
+
+function resolveBrushSnapConfig(setting = {}, activeEvent = null, isGlobalFree = false) {
+  const regPrice = Math.max(0, toNum(setting?.price_brush_snap, 25000));
+  const regTimer = Math.min(
+    600,
+    Math.max(0, Math.floor(toNum(setting?.brush_snap_draw_timer_sec, 90)))
+  );
+
+  if (activeEvent) {
+    const op = activeEvent.operational || {};
+    const onlyBrushSnap = op.allowed_packages === 'brush_snap';
+    const enabled = Boolean(op.brush_snap_enabled || onlyBrushSnap);
+    const isFree = Boolean(isGlobalFree || op.brush_snap_free);
+    const useCustom = Boolean(op.use_custom_prices);
+    const basePrice = useCustom ? Math.max(0, toNum(op.price_brush_snap, regPrice)) : regPrice;
+    const baseAddon = useCustom ? Math.max(0, toNum(op.addon_brush_snap_price, basePrice)) : basePrice;
+    const drawTimerSec = Math.min(
+      600,
+      Math.max(0, Math.floor(toNum(op.brush_snap_draw_timer_sec, regTimer)))
+    );
+
+    return {
+      enabled,
+      only_brush_snap: onlyBrushSnap,
+      is_free: isFree,
+      price: isFree ? 0 : basePrice,
+      addon_price: isFree ? 0 : baseAddon,
+      draw_timer_sec: drawTimerSec,
+      canvas_w: 3750,
+      canvas_h: 5625,
+      paper_type: 'strip',
+      shots: 3,
+    };
+  }
+
+  const enabled = Boolean(setting?.brush_snap_enabled);
+  const isFree = Boolean(isGlobalFree || setting?.brush_snap_free);
+  return {
+    enabled,
+    only_brush_snap: false,
+    is_free: isFree,
+    price: isFree ? 0 : regPrice,
+    addon_price: isFree ? 0 : regPrice,
+    draw_timer_sec: regTimer,
+    canvas_w: 3750,
+    canvas_h: 5625,
+    paper_type: 'strip',
+    shots: 3,
   };
 }
 
@@ -540,6 +591,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     const accessMode = globalFree ? 'free' : 'paid';
     const allowVouchers = !globalFree;
     const allowMultiVoucher = allowVouchers;
+    const brushSnap = resolveBrushSnapConfig(setting, null, globalFree);
 
     return {
       hasActiveEvent: false,
@@ -549,6 +601,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
       isVoucherOnlyMode: false,
       ...paymentMeta,
       allowedPackages: 'both',
+      brushSnap,
       maxPrintQty: 10,
       stripStep: 2,
       defaultStripCount: 2,
@@ -563,8 +616,10 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
         strip: toNum(setting.price_strip, 15000),
         news: toNum(setting.price_news, 20000),
         strip_promo: toNum(setting.price_strip_promo, 12000),
+        brush_snap: brushSnap.price,
         addon_strip: toNum(setting.price_strip, 15000),
         addon_news: toNum(setting.price_news, 20000),
+        addon_brush_snap: brushSnap.addon_price,
       },
       eventPayload: {
         active: false,
@@ -577,6 +632,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
         free_mode: globalFree,
         voucher_only_mode: false,
         allowed_packages: 'both',
+        brush_snap: brushSnap,
         max_print_qty: 10,
         strip_step: 2,
         default_strip_count: 2,
@@ -597,7 +653,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
   const accessMode = resolveEventAccessMode(op);
   const isFreeMode = accessMode === 'free';
   const isVoucherOnlyMode = accessMode === 'voucher_only';
-  const allowedPackages = ['strip', 'news', 'both'].includes(op.allowed_packages)
+  const allowedPackages = VALID_ALLOWED_PACKAGES.has(op.allowed_packages)
     ? op.allowed_packages
     : 'both';
   const useCustomPrices = Boolean(op.use_custom_prices);
@@ -608,6 +664,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     op.voucher_scanner_source,
     globalScannerSource
   );
+  const brushSnap = resolveBrushSnapConfig(setting, activeEvent, isFreeMode);
 
   // Khusus Event Mode Gratis & Wajib E-Voucher:
   // Add-on cetak tambahan di halaman Result dinonaktifkan total; seluruh input jumlah/voucher dilakukan di awal sesi.
@@ -621,12 +678,14 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     strip_promo: useCustomPrices
       ? toNum(op.price_strip_promo, setting.price_strip_promo)
       : toNum(setting.price_strip_promo, 12000),
+    brush_snap: brushSnap.price,
     addon_strip: useCustomPrices
       ? toNum(op.addon_strip_price, op.price_strip || setting.price_strip)
       : toNum(setting.price_strip, 15000),
     addon_news: useCustomPrices
       ? toNum(op.addon_news_price, op.price_news || setting.price_news)
       : toNum(setting.price_news, 20000),
+    addon_brush_snap: brushSnap.addon_price,
   };
 
   const qrisUrl = (op.custom_qris_url || '').trim() || setting.manual_qris_url || '';
@@ -651,6 +710,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
     isVoucherOnlyMode,
     ...paymentMeta,
     allowedPackages,
+    brushSnap,
     maxPrintQty,
     stripStep: 2,
     defaultStripCount: 2,
@@ -673,6 +733,7 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
       free_mode: isFreeMode,
       voucher_only_mode: isVoucherOnlyMode,
       allowed_packages: allowedPackages,
+      brush_snap: brushSnap,
       max_print_qty: maxPrintQty,
       strip_step: 2,
       default_strip_count: 2,
@@ -696,9 +757,11 @@ function resolveEffectiveConfig(setting, activeEvent = null) {
   };
 }
 
-function isPackageAllowedForEvent(packageType, allowedPackages = 'both') {
-  const pkg = String(packageType || 'strip').toLowerCase();
-  const mode = String(allowedPackages || 'both').toLowerCase();
+function isPackageAllowedForEvent(packageType, allowedPackages = 'both', brushSnapEnabled = false) {
+  const pkg = String(packageType || 'strip').toLowerCase().trim();
+  const mode = String(allowedPackages || 'both').toLowerCase().trim();
+  if (mode === 'brush_snap') return pkg === 'brush_snap';
+  if (pkg === 'brush_snap') return Boolean(brushSnapEnabled);
   if (mode === 'both') return true;
   if (mode === 'strip') return pkg === 'strip' || pkg === 'strip_promo';
   if (mode === 'news') return pkg === 'news' || pkg === 'newspaper';
@@ -711,6 +774,10 @@ function filterFramesForEvent(stripDocs, newsDocs, activeEvent = null) {
   }
 
   const allowedPackages = activeEvent.operational?.allowed_packages || 'both';
+  if (allowedPackages === 'brush_snap') {
+    return { stripDocs: [], newsDocs: [] };
+  }
+
   let filteredStrip = allowedPackages === 'news' ? [] : [...stripDocs];
   let filteredNews = allowedPackages === 'strip' ? [] : [...newsDocs];
 
@@ -739,9 +806,11 @@ module.exports = {
   AVAILABLE_APP_FONTS,
   VALID_VOUCHER_SCANNER_SOURCES,
   VALID_PAYMENT_MODES,
+  VALID_ALLOWED_PACKAGES,
   THEME_PRESETS,
   resolveVoucherScannerSource,
   resolveSettingPaymentMeta,
+  resolveBrushSnapConfig,
   buildDefaultCanvasElements,
   getDefaultHomeScreen,
   getDefaultTabletTheme,

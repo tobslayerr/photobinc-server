@@ -79,10 +79,6 @@ const eventProfileSchema = new mongoose.Schema(
 
     // 1. Aturan Operasional Event (Override Global)
     operational: {
-      // Mode akses event:
-      // - 'paid'         = Berbayar normal + opsional input voucher (qty tidak dikunci, tamu bisa bayar selisih)
-      // - 'free'         = Gratis tanpa voucher (langsung skip payment, tanpa add-on di Result)
-      // - 'voucher_only' = Wajib pegang kode voucher (mendukung multi-voucher per sesi, paket & qty terkunci sesuai akumulasi voucher, tanpa add-on di Result)
       access_mode: {
         type: String,
         enum: ['paid', 'free', 'voucher_only'],
@@ -92,7 +88,7 @@ const eventProfileSchema = new mongoose.Schema(
       voucher_only_mode: { type: Boolean, default: false },
       allowed_packages: {
         type: String,
-        enum: ['strip', 'news', 'both'],
+        enum: ['strip', 'news', 'both', 'brush_snap'], // 'brush_snap' = khusus Brush & Snap saja
         default: 'both',
       },
       sync_auto_print_mode: { type: Boolean, default: true },
@@ -102,12 +98,18 @@ const eventProfileSchema = new mongoose.Schema(
       price_news: { type: Number, default: 20000, min: 0 },
       addon_strip_price: { type: Number, default: 15000, min: 0 },
       addon_news_price: { type: Number, default: 20000, min: 0 },
+
+      // Pengaturan Paket Brush & Snap 4R (Lukis Frame Sendiri dengan Stylus)
+      brush_snap_enabled: { type: Boolean, default: false },
+      brush_snap_free: { type: Boolean, default: false },
+      price_brush_snap: { type: Number, default: 25000, min: 0 },
+      addon_brush_snap_price: { type: Number, default: 25000, min: 0 },
+      brush_snap_draw_timer_sec: { type: Number, default: 90, min: 0, max: 600 }, // 0 = tanpa batas waktu
+
       max_print_qty: { type: Number, default: 10, min: 1, max: 50 },
       custom_qris_url: { type: String, default: '', trim: true },
       allow_vouchers: { type: Boolean, default: true },
-      // Izinkan lebih dari 1 kode voucher dalam 1 sesi foto (mis. 3 orang = 3 voucher = 6 strip / 3 koran)
       allow_multi_voucher: { type: Boolean, default: true },
-      // Sumber kamera untuk Scan QR Voucher (input manual tetap selalu tersedia)
       voucher_scanner_source: {
         type: String,
         enum: ['off', 'tablet_front', 'tablet_back', 'dslr'],

@@ -8,6 +8,47 @@
   .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
   .field label { display: block; font-size: 12.5px; font-weight: 700; color: #475569; margin-bottom: 5px; }
   .field input, .field select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13.5px; }
+
+  /* Kartu Pengaturan Brush & Snap (Mode Reguler) */
+  .brush-snap-reg-card {
+    margin-top: 18px;
+    padding: 16px 18px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #f5f3ff 0%, #fdf2f8 100%);
+    border: 1.5px solid #c4b5fd;
+  }
+  .brush-snap-reg-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed #c4b5fd;
+  }
+  .brush-snap-toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    color: #0f172a;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  .brush-snap-toggle-pill input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: #7c3aed;
+    cursor: pointer;
+  }
+
   .ve-list { display: flex; flex-direction: column; gap: 18px; }
   .visual-editor-container {
     background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px;
@@ -199,8 +240,8 @@
 <!-- EXPORT & IMPORT JSON WORDPRESS -->
 <div class="box-card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; background:#f8fafc;">
   <div>
-    <h3 style="margin:0 0 4px; font-size:16px;">Export & Import Frame (Kompatibel 100% JSON WordPress)</h3>
-    <p style="margin:0; font-size:13px; color:#475569;">Import file <code>photobooth-frame-settings-*.json</code> langsung dari WordPress atau export kembali ke WordPress (mendukung 18 Strip, 4 News hingga 3 kotak & koordinat desimal).</p>
+    <h3 style="margin:0 0 4px; font-size:16px;">Export &amp; Import Frame (Kompatibel 100% JSON WordPress)</h3>
+    <p style="margin:0; font-size:13px; color:#475569;">Import file <code>photobooth-frame-settings-*.json</code> langsung dari WordPress atau export kembali ke WordPress (mendukung 18 Strip, 4 News hingga 3 kotak &amp; koordinat desimal).</p>
   </div>
   <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
     <a id="ef_btn_export_json" href="/admin/frames/export-json" class="pb-btn pb-btn-green"><i class="ri-download-2-line"></i> Export JSON</a>
@@ -218,7 +259,9 @@
 <input type="file" id="ik-direct-file-input" accept="image/png,image/jpeg,image/webp" style="display:none;" />
 
 <form method="POST" action="/admin/frames/save" id="frames-master-form">
-  <div class="sec-bar" style="background:#1e3a8a; color:#fff;">1. Harga & Sistem</div>
+  <input type="hidden" name="brush_snap_config_submitted" value="1" />
+
+  <div class="sec-bar" style="background:#1e3a8a; color:#fff;">1. Harga, Sistem &amp; Paket Brush &amp; Snap (Mode Reguler)</div>
   <div class="box-card">
     <div class="form-grid">
       <div class="field">
@@ -253,6 +296,40 @@
         <input type="text" name="client_key" value="<%= setting.midtrans_client_key %>" placeholder="SB-Mid-client-..." />
       </div>
     </div>
+
+    <!-- PENGATURAN PAKET BRUSH & SNAP 4R (MODE REGULER) -->
+    <div class="brush-snap-reg-card">
+      <div class="brush-snap-reg-head">
+        <div>
+          <strong style="font-size:15px; color:#4c1d95;">🎨 Paket BRUSH &amp; SNAP 4R (Mode Reguler)</strong>
+          <div style="font-size:12px; color:#6b21a8; margin-top:2px;">
+            Kanvas <b>3750×5625 px</b> (kertas 4R + garis potong tengah). Tamu melukis frame sendiri dengan stylus, pilih latar solid/gradasi, lalu cetak ke <code>EPSON_STRIP_4R</code>.
+          </div>
+        </div>
+        <label class="brush-snap-toggle-pill">
+          <input type="checkbox" id="reg-brush-snap-enabled" name="brush_snap_enabled" value="1" <%= setting.brush_snap_enabled ? 'checked' : '' %> />
+          Aktifkan Paket Brush &amp; Snap
+        </label>
+      </div>
+
+      <div class="form-grid" id="reg-brush-snap-fields">
+        <div class="field">
+          <label>Status Harga Khusus Brush &amp; Snap</label>
+          <label class="brush-snap-toggle-pill" style="width:100%; justify-content:flex-start;">
+            <input type="checkbox" id="reg-brush-snap-free" name="brush_snap_free" value="1" <%= setting.brush_snap_free ? 'checked' : '' %> />
+            Gratis Khusus Brush &amp; Snap (Rp 0)
+          </label>
+        </div>
+        <div class="field" id="reg-brush-snap-price-wrap">
+          <label>Harga Brush &amp; Snap 4R (Rp / 2 Strip = 1 lbr)</label>
+          <input type="number" min="0" name="price_brush_snap" value="<%= setting.price_brush_snap !== undefined ? setting.price_brush_snap : 25000 %>" />
+        </div>
+        <div class="field">
+          <label>Timer Melukis Stylus (Detik — 0 = Tanpa Batas)</label>
+          <input type="number" min="0" max="600" name="brush_snap_draw_timer_sec" value="<%= setting.brush_snap_draw_timer_sec !== undefined ? setting.brush_snap_draw_timer_sec : 90 %>" />
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- =================================================================== -->
@@ -260,15 +337,15 @@
   <!-- =================================================================== -->
   <div class="sec-bar" style="background:#ec4899; color:#fff;">2. Pengaturan CLASSIC STRIP (18 Pilihan Frame — 6 Kotak)</div>
   <div style="margin-bottom:14px; padding:10px 14px; background:#fef08a; color:#854d0e; font-size:13px; border-radius:8px; font-weight:600;">
-    <b>PENTING:</b> Seluruh format Strip diset untuk <b>6 Pose (6 Kotak)</b>. Gunakan <b>Papan Drag & Drop</b> di bawah untuk mengubah urutan tampil di aplikasi (Kiri = Urutan #1). Koordinat <b>X, Y, W, H</b> mendukung angka desimal (contoh: <code>1453.7</code>).
+    <b>PENTING:</b> Seluruh format Strip diset untuk <b>6 Pose (6 Kotak)</b>. Gunakan <b>Papan Drag &amp; Drop</b> di bawah untuk mengubah urutan tampil di aplikasi (Kiri = Urutan #1). Koordinat <b>X, Y, W, H</b> mendukung angka desimal (contoh: <code>1453.7</code>).
   </div>
 
   <!-- QUICK-SORT BOARD STRIP -->
   <div class="qs-board" data-group="strip">
     <div class="qs-board-header">
       <div>
-        <strong style="font-size:14px; color:#0f172a;">Drag & Drop Urutan Tampil Classic Strip</strong>
-        <div style="font-size:12px; color:#64748b;">Tarik & lepaskan kartu frame ke posisi yang diinginkan. Klik <b>Simpan Urutan Cepat</b> atau tombol simpan utama di bawah.</div>
+        <strong style="font-size:14px; color:#0f172a;">Drag &amp; Drop Urutan Tampil Classic Strip</strong>
+        <div style="font-size:12px; color:#64748b;">Tarik &amp; lepaskan kartu frame ke posisi yang diinginkan. Klik <b>Simpan Urutan Cepat</b> atau tombol simpan utama di bawah.</div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span class="qs-dirty-hint">Urutan berubah — belum disimpan</span>
@@ -387,7 +464,7 @@
   <!-- =================================================================== -->
   <!-- 3. NEWSPAPER (4 PILIHAN FRAME — 2 ATAU 3 KOTAK FOTO DINAMIS)        -->
   <!-- =================================================================== -->
-  <div class="sec-bar" style="background:#facc15; color:#111;">3. Pengaturan NEWSPAPER (4 Pilihan Frame — Cetak & Digital, hingga 3 Kotak)</div>
+  <div class="sec-bar" style="background:#facc15; color:#111;">3. Pengaturan NEWSPAPER (4 Pilihan Frame — Cetak &amp; Digital, hingga 3 Kotak)</div>
   <div style="margin-bottom:14px; padding:10px 14px; background:#fef9c3; color:#854d0e; font-size:13px; border-radius:8px; font-weight:600; border:1px solid #fde047;">
     <b>DINAMIS 2–3 FOTO:</b> Jika <b>Kotak Foto 3 (P3)</b> diisi (<code>W &gt; 0</code> &amp; <code>H &gt; 0</code>), aplikasi otomatis menjalankan <b>3x Sesi Foto (3 Kotak)</b>. Jika Kotak Foto 3 dibiarkan <code>0</code>, frame tetap berjalan sebagai <b>2x Sesi Foto (2 Kotak)</b>.
   </div>
@@ -396,8 +473,8 @@
   <div class="qs-board" data-group="news">
     <div class="qs-board-header">
       <div>
-        <strong style="font-size:14px; color:#0f172a;">Drag & Drop Urutan Tampil Newspaper</strong>
-        <div style="font-size:12px; color:#64748b;">Tarik & lepaskan kartu frame ke posisi yang diinginkan (Kiri = Urutan #1 di aplikasi).</div>
+        <strong style="font-size:14px; color:#0f172a;">Drag &amp; Drop Urutan Tampil Newspaper</strong>
+        <div style="font-size:12px; color:#64748b;">Tarik &amp; lepaskan kartu frame ke posisi yang diinginkan (Kiri = Urutan #1 di aplikasi).</div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span class="qs-dirty-hint">Urutan berubah — belum disimpan</span>
@@ -512,6 +589,16 @@
 <script src="/js/visual-editor.js"></script>
 <script>
   jQuery(function ($) {
+    // Sinkronisasi tampilan form Brush & Snap (Mode Reguler)
+    function syncRegBrushSnapUi() {
+      var enabled = $('#reg-brush-snap-enabled').is(':checked');
+      var isFree = $('#reg-brush-snap-free').is(':checked');
+      $('#reg-brush-snap-fields').css('opacity', enabled ? '1' : '0.52');
+      $('#reg-brush-snap-price-wrap').css('opacity', isFree ? '0.45' : '1');
+    }
+    $('#reg-brush-snap-enabled, #reg-brush-snap-free').on('change', syncRegBrushSnapUi);
+    syncRegBrushSnapUi();
+
     // Tambahkan timestamp lokal pada link Export JSON
     var $expBtn = $('#ef_btn_export_json');
     if ($expBtn.length) {
