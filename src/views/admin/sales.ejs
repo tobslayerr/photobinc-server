@@ -89,6 +89,14 @@
   </div>
 </div>
 
+<%
+  const salesGalleryQs = new URLSearchParams();
+  if (filter && filter !== 'all') salesGalleryQs.set('filter', filter);
+  if (startDate) salesGalleryQs.set('start_date', startDate);
+  if (endDate) salesGalleryQs.set('end_date', endDate);
+  const salesGalleryPath = '/gallery/all' + (salesGalleryQs.toString() ? '?' + salesGalleryQs.toString() : '');
+%>
+
 <div class="pb-filter-bar">
   <form method="GET" action="/admin/sales" style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; width:100%;">
     <select name="filter" id="pb-filter-select" onchange="toggleDateRange()">
@@ -98,14 +106,23 @@
       <option value="range" <%= filter === 'range' ? 'selected' : '' %>>Rentang Tanggal</option>
     </select>
     <div id="pb-date-range" style="display:<%= filter === 'range' ? 'flex' : 'none' %>; gap:8px; align-items:center;">
-      <input type="date" name="start_date" value="<%= startDate %>" />
+      <input type="date" id="pb-start-date" name="start_date" value="<%= startDate %>" onchange="syncSalesGalleryHref()" />
       <span style="color:#64748b; font-weight:700;">s/d</span>
-      <input type="date" name="end_date" value="<%= endDate %>" />
+      <input type="date" id="pb-end-date" name="end_date" value="<%= endDate %>" onchange="syncSalesGalleryHref()" />
     </div>
     <button type="submit" class="pb-btn"><i class="ri-filter-3-line"></i> Terapkan Filter</button>
-    <a href="/admin/sales/export-excel?filter=<%= encodeURIComponent(filter) %>&start_date=<%= encodeURIComponent(startDate) %>&end_date=<%= encodeURIComponent(endDate) %>" class="pb-btn pb-btn-green" style="margin-left:auto;" target="_blank">
-      <i class="ri-file-excel-2-line"></i> Export ke Excel
-    </a>
+
+    <div style="margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <a id="btn-open-sales-gallery" href="<%= salesGalleryPath %>" class="pb-btn" style="background:#6366f1; color:#fff;" target="_blank">
+        <i class="ri-gallery-fill"></i> Buka Galeri Rekap
+      </a>
+      <button type="button" class="pb-btn pb-btn-outline" onclick="copySalesGalleryLink(this)">
+        <i class="ri-link"></i> Salin Link Galeri
+      </button>
+      <a href="/admin/sales/export-excel?filter=<%= encodeURIComponent(filter) %>&start_date=<%= encodeURIComponent(startDate) %>&end_date=<%= encodeURIComponent(endDate) %>" class="pb-btn pb-btn-green" target="_blank">
+        <i class="ri-file-excel-2-line"></i> Export ke Excel
+      </a>
+    </div>
   </form>
 </div>
 
@@ -271,9 +288,55 @@
 <% } %>
 
 <script>
+  function buildSalesGalleryPath() {
+    const filterVal = document.getElementById('pb-filter-select')?.value || 'all';
+    const startVal = document.getElementById('pb-start-date')?.value || '';
+    const endVal = document.getElementById('pb-end-date')?.value || '';
+    const p = new URLSearchParams();
+    if (filterVal && filterVal !== 'all') p.set('filter', filterVal);
+    if (filterVal === 'range') {
+      if (startVal) p.set('start_date', startVal);
+      if (endVal) p.set('end_date', endVal);
+    }
+    const qs = p.toString();
+    return '/gallery/all' + (qs ? '?' + qs : '');
+  }
+
+  function syncSalesGalleryHref() {
+    const linkEl = document.getElementById('btn-open-sales-gallery');
+    if (linkEl) linkEl.href = buildSalesGalleryPath();
+  }
+
   function toggleDateRange() {
     const val = document.getElementById('pb-filter-select').value;
     document.getElementById('pb-date-range').style.display = val === 'range' ? 'flex' : 'none';
+    syncSalesGalleryHref();
+  }
+
+  async function copySalesGalleryLink(btnEl) {
+    const fullUrl = window.location.origin + buildSalesGalleryPath();
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(fullUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = fullUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      if (btnEl) {
+        const origHtml = btnEl.innerHTML;
+        btnEl.innerHTML = '<i class="ri-check-line"></i> Tersalin!';
+        setTimeout(() => { btnEl.innerHTML = origHtml; }, 1800);
+      }
+    } catch (_) {
+      window.prompt('Salin link galeri rekap ini:', fullUrl);
+    }
   }
 
   const pkgData = <%- JSON.stringify([chartPackages.STRIP, chartPackages.NEWS, chartPackages.STRIP_PROMO]) %>;

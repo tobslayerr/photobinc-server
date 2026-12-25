@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <title><%= scopeMeta.title %> — Galeri Foto</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-base: <%= dlTokens.bgBase %>;
+      --surface-solid: <%= dlTokens.surfaceSolid %>;
+      --surface-rgba: <%= dlTokens.surfaceRgba %>;
+      --surface-soft: <%= dlTokens.surfaceSoft %>;
+      --border: <%= dlTokens.border %>;
+      --border-strong: <%= dlTokens.borderStrong %>;
+      --text-main: <%= dlTokens.textMain %>;
+      --text-muted: <%= dlTokens.textMuted %>;
+      --accent-1: <%= dlTokens.accent1 %>;
+      --accent-1-soft: <%= dlTokens.accent1Soft %>;
+      --accent-1-border: <%= dlTokens.accent1Border %>;
+      --accent-1-text: <%= dlTokens.accent1Text %>;
+      --accent-2: <%= dlTokens.accent2 %>;
+      --accent-2-soft: <%= dlTokens.accent2Soft %>;
+      --cta: <%= dlTokens.ctaColor %>;
+      --cta-shadow: <%= dlTokens.ctaShadow %>;
+      --cta-text: <%= dlTokens.ctaText %>;
+      --glow-1: <%= dlTokens.glow1 %>;
+      --glow-2: <%= dlTokens.glow2 %>;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 12% 6%, var(--glow-1), transparent 42%),
+        radial-gradient(circle at 88% 12%, var(--glow-2), transparent 40%);
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 14px 12px 48px;
+    }
+
+    /* HEADER EVENT */
+    .ev-header {
+      background: var(--surface-rgba);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .ev-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .ev-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface-soft);
+      flex-shrink: 0;
+    }
+
+    .ev-brand-text {
+      min-width: 0;
+    }
+
+    .ev-title {
+      margin: 0;
+      font-family: 'Outfit', sans-serif;
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ev-sub {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .ev-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+    }
+
+    .ig-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      background: var(--accent-1-soft);
+      border: 1px solid var(--accent-1-border);
+      color: var(--text-main);
+    }
+
+    .welcome-banner {
+      background: var(--surface-rgba);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: var(--text-main);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* FILTER BAR */
+    .filter-panel {
+      background: var(--surface-rgba);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1;
+      min-width: 170px;
+    }
+
+    .search-box i {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      font-size: 15px;
+      pointer-events: none;
+    }
+
+    .ctrl-input, .ctrl-select {
+      width: 100%;
+      height: 38px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .ctrl-input {
+      padding: 0 12px 0 34px;
+    }
+
+    .ctrl-input::placeholder {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .ctrl-select {
+      width: auto;
+      min-width: 126px;
+      padding: 0 10px;
+      cursor: pointer;
+    }
+
+    .ctrl-select option {
+      background: #0f172a;
+      color: #f8fafc;
+    }
+
+    .hour-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .hour-strip::-webkit-scrollbar { display: none; }
+
+    .hour-chip {
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 99px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+
+    .hour-chip.is-active {
+      background: var(--accent-1);
+      border-color: var(--accent-1);
+      color: var(--accent-1-text);
+    }
+
+    /* STICKY 4-TAB MEDIA BAR */
+    .tabs-sticky {
+      position: sticky;
+      top: 8px;
+      z-index: 30;
+      background: var(--surface-rgba);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 5px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 12px;
+      padding: 9px 4px;
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: 0.18s;
+    }
+
+    .tab-btn .tab-top {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+
+    .tab-btn .tab-count {
+      font-size: 10.5px;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+
+    .tab-btn.is-active {
+      background: var(--accent-1);
+      color: var(--accent-1-text);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+    }
+
+    /* TOOLBAR RINGKASAN HALAMAN */
+    .grid-meta-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px 9px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .grid-meta-bar strong {
+      color: var(--text-main);
+    }
+
+    /* GRID ALA GALERI HP (3 KOLOM MOBILE, 4 TABLET, 6 DESKTOP) */
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+      min-height: 220px;
+    }
+
+    @media (min-width: 640px) {
+      .photo-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 9px;
+      }
+    }
+
+    @media (min-width: 960px) {
+      .photo-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 11px;
+      }
+    }
+
+    .media-tile {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      aspect-ratio: 3 / 4;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .photo-grid.cat-raw .media-tile,
+    .photo-grid.cat-gif .media-tile {
+      aspect-ratio: 1 / 1;
+    }
+
+    .media-tile:active {
+      transform: scale(0.97);
+    }
+
+    .media-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: rgba(15, 23, 42, 0.45);
+    }
+
+    .video-poster-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: linear-gradient(145deg, #1e1b4b, #0f172a);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .tile-play-badge {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(9, 13, 22, 0.68);
+      backdrop-filter: blur(6px);
+      border: 1.5px solid rgba(255, 255, 255, 0.55);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      pointer-events: none;
+    }
+
+    .tile-top-tag {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      background: rgba(9, 13, 22, 0.72);
+      color: #ffffff;
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .tile-bottom-meta {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 16px 7px 5px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.74), transparent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      pointer-events: none;
+    }
+
+    .skeleton-tile {
+      border-radius: 10px;
+      aspect-ratio: 3 / 4;
+      background: linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.05) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+    }
+    .photo-grid.cat-raw .skeleton-tile,
+    .photo-grid.cat-gif .skeleton-tile {
+      aspect-ratio: 1 / 1;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 46px 18px;
+      background: var(--surface-rgba);
+      border: 1px dashed var(--border-strong);
+      border-radius: 16px;
+      color: var(--text-muted);
+    }
+
+    .empty-state i {
+      font-size: 36px;
+      display: block;
+      margin-bottom: 8px;
+      opacity: 0.7;
+    }
+
+    /* PAGINATION BAR JELAS (PREV - NOMOR - NEXT) */
+    .pagination-wrap {
+      margin-top: 18px;
+      background: var(--surface-rgba);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pagination-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+
+    .pg-nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 9px 15px;
+      border-radius: 11px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-soft);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+
+    .pg-nav-btn:hover:not(:disabled) {
+      border-color: var(--accent-1);
+      background: var(--accent-1-soft);
+    }
+
+    .pg-nav-btn:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+
+    .pg-pages {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .pg-num-btn {
+      min-width: 36px;
+      height: 36px;
+      padding: 0 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .pg-num-btn.is-current {
+      background: var(--accent-1);
+      border-color: var(--accent-1);
+      color: var(--accent-1-text);
+      font-weight: 900;
+    }
+
+    .pg-ellipsis {
+      color: var(--text-muted);
+      padding: 0 4px;
+      font-weight: 700;
+    }
+
+    .pg-summary {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* FOOTER */
+    .ev-footer {
+      text-align: center;
+      margin-top: 22px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* LIGHTBOX FULLSCREEN */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(5, 8, 15, 0.96);
+      display: none;
+      flex-direction: column;
+      color: #f8fafc;
+    }
+    .lightbox.is-open { display: flex; }
+
+    .lb-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      gap: 10px;
+    }
+
+    .lb-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .lb-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .lb-sub {
+      font-size: 11.5px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .lb-close {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 20px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .lb-stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow: hidden;
+      touch-action: pan-y;
+    }
+
+    .lb-stage img,
+    .lb-stage video {
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 12px;
+      object-fit: contain;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .lb-arrow {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 23, 42, 0.72);
+      color: #ffffff;
+      font-size: 22px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+    }
+    .lb-arrow.prev { left: 10px; }
+    .lb-arrow.next { right: 10px; }
+    .lb-arrow:disabled { opacity: 0.25; cursor: default; }
+
+    .lb-bottom {
+      padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(15, 23, 42, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .lb-action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .lb-action-btn.primary {
+      background: var(--cta);
+      border-color: var(--cta);
+      color: var(--cta-text);
+      box-shadow: 0 6px 18px var(--cta-shadow);
+    }
+
+    .lb-action-btn.hybrid {
+      background: var(--accent-1);
+      border-color: var(--accent-1);
+      color: var(--accent-1-text);
+    }
+
+    /* HYBRID SESSION DRAWER (PAKET SESI INI) */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .drawer-backdrop.is-open { display: flex; }
+
+    .session-drawer {
+      width: 100%;
+      max-width: 640px;
+      max-height: 82vh;
+      background: #0f172a;
+      color: #f8fafc;
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-bottom: none;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: slideUp 0.2s ease-out;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(28px); opacity: 0.6; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .drawer-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .drawer-head h3 {
+      margin: 0;
+      font-family: 'Outfit', sans-serif;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .drawer-head p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .drawer-body {
+      padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .bundle-group-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bundle-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .bundle-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .bundle-thumb-wrap {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: #020617;
+      cursor: pointer;
+    }
+
+    .bundle-thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .bundle-card-foot {
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .bundle-card-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bundle-dl-mini {
+      flex-shrink: 0;
+      border: none;
+      background: var(--cta);
+      color: var(--cta-text);
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+
+    .toast-pill {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 10px 16px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: 0.2s;
+      z-index: 200;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+    }
+    .toast-pill.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HEADER EVENT -->
+    <header class="ev-header">
+      <div class="ev-brand">
+        <img class="ev-avatar" src="<%= dlTheme.avatar_url %>" alt="<%= scopeMeta.title %>" />
+        <div class="ev-brand-text">
+          <h1 class="ev-title"><%= scopeMeta.title %></h1>
+          <div class="ev-sub">
+            <span><%= scopeMeta.subtitle %></span>
+            <% if (activeFilters.dateLabel) { %>
+              <span>&bull;</span>
+              <span><i class="ri-calendar-line"></i> <%= activeFilters.dateLabel %></span>
+            <% } %>
+          </div>
+        </div>
+      </div>
+
+      <div class="ev-header-actions">
+        <span class="stat-pill" id="session-count-pill">
+          <i class="ri-camera-lens-line"></i>
+          <span><%= totalSessions %> Sesi</span>
+        </span>
+        <% if (dlTheme.show_instagram_btn !== false && dlTheme.instagram_url) { %>
+          <a class="ig-btn" href="<%= dlTheme.instagram_url %>" target="_blank" rel="noopener">
+            <i class="ri-instagram-line"></i>
+            <span><%= dlTheme.instagram_handle || '@photobinc' %></span>
+          </a>
+        <% } %>
+      </div>
+    </header>
+
+    <% if (dlTheme.custom_welcome_text) { %>
+      <div class="welcome-banner">
+        <i class="ri-sparkling-2-fill" style="color: var(--accent-1);"></i>
+        <span><%= dlTheme.custom_welcome_text %></span>
+      </div>
+    <% } %>
+
+    <!-- FILTER CEPAT (CARI KODE, JAM SESI, URUTAN, & EVENT KHUSUS /all) -->
+    <section class="filter-panel">
+      <div class="filter-row">
+        <div class="search-box">
+          <i class="ri-search-line"></i>
+          <input
+            type="search"
+            id="search-input"
+            class="ctrl-input"
+            placeholder="Cari jam (mis. 19:30) atau kode sesi..."
+            value="<%= activeFilters.q || '' %>"
+          />
+        </div>
+
+        <% if (!scopeMeta.isEvent && eventOptions.length > 0) { %>
+          <select id="event-select" class="ctrl-select" aria-label="Pilih Event">
+            <option value="">Semua Event</option>
+            <% eventOptions.forEach(function(ev) { %>
+              <option value="<%= ev.slug %>" <%= activeFilters.event === ev.slug ? 'selected' : '' %>>
+                <%= ev.name %><%= ev.event_date ? ' (' + ev.event_date + ')' : '' %>
+              </option>
+            <% }) %>
+          </select>
+        <% } %>
+
+        <select id="sort-select" class="ctrl-select" aria-label="Urutan">
+          <option value="newest" <%= activeFilters.sort === 'newest' ? 'selected' : '' %>>Terbaru dulu</option>
+          <option value="oldest" <%= activeFilters.sort === 'oldest' ? 'selected' : '' %>>Terlama dulu</option>
+        </select>
+      </div>
+
+      <div class="hour-strip" id="hour-strip" style="display:<%= availableHours.length > 1 ? 'flex' : 'none' %>;">
+        <button type="button" class="hour-chip <%= !activeFilters.hour ? 'is-active' : '' %>" data-hour="">
+          Semua Jam
+        </button>
+        <% availableHours.forEach(function(h) { %>
+          <button type="button" class="hour-chip <%= activeFilters.hour === h ? 'is-active' : '' %>" data-hour="<%= h %>">
+            <%= h %>:00
+          </button>
+        <% }) %>
+      </div>
+    </section>
+
+    <!-- 4 TAB TERPISAH (STICKY) -->
+    <nav class="tabs-sticky" id="cat-tabs" role="tablist">
+      <button type="button" class="tab-btn <%= activeCat === 'frame' ? 'is-active' : '' %>" data-cat="frame">
+        <span class="tab-top"><i class="ri-image-2-fill"></i> Frame</span>
+        <span class="tab-count" id="cnt-frame"><%= counts.frame %></span>
+      </button>
+      <button type="button" class="tab-btn <%= activeCat === 'live' ? 'is-active' : '' %>" data-cat="live">
+        <span class="tab-top"><i class="ri-movie-2-fill"></i> Live</span>
+        <span class="tab-count" id="cnt-live"><%= counts.live %></span>
+      </button>
+      <button type="button" class="tab-btn <%= activeCat === 'gif' ? 'is-active' : '' %>" data-cat="gif">
+        <span class="tab-top"><i class="ri-sparkling-fill"></i> GIF</span>
+        <span class="tab-count" id="cnt-gif"><%= counts.gif %></span>
+      </button>
+      <button type="button" class="tab-btn <%= activeCat === 'raw' ? 'is-active' : '' %>" data-cat="raw">
+        <span class="tab-top"><i class="ri-camera-3-fill"></i> Asli</span>
+        <span class="tab-count" id="cnt-raw"><%= counts.raw %></span>
+      </button>
+    </nav>
+
+    <!-- RINGKASAN HALAMAN DI ATAS GRID -->
+    <div class="grid-meta-bar" id="grid-anchor">
+      <span id="grid-range-text">Memuat galeri...</span>
+      <span id="grid-page-badge">Halaman <%= initialPage.page %> / <%= initialPage.totalPages %></span>
+    </div>
+
+    <!-- GRID GALERI -->
+    <main class="photo-grid cat-<%= activeCat %>" id="photo-grid"></main>
+
+    <!-- PAGINATION JELAS (PREV / NOMOR / NEXT) -->
+    <div class="pagination-wrap" id="pagination-wrap">
+      <div class="pagination-controls">
+        <button type="button" class="pg-nav-btn" id="btn-prev-page">
+          <i class="ri-arrow-left-s-line"></i> Prev
+        </button>
+        <div class="pg-pages" id="pg-pages"></div>
+        <button type="button" class="pg-nav-btn" id="btn-next-page">
+          Next <i class="ri-arrow-right-s-line"></i>
+        </button>
+      </div>
+      <div class="pg-summary" id="pg-summary"></div>
+    </div>
+
+    <footer class="ev-footer">
+      <strong><%= dlTheme.hashtag_text || '#Photobinc' %></strong>
+      <% if (dlTheme.footer_note) { %> &bull; <%= dlTheme.footer_note %><% } %>
+    </footer>
+  </div>
+
+  <!-- LIGHTBOX FULLSCREEN -->
+  <div class="lightbox" id="lightbox" aria-hidden="true">
+    <div class="lb-top">
+      <div class="lb-meta">
+        <div class="lb-title" id="lb-title">Frame</div>
+        <div class="lb-sub" id="lb-sub"></div>
+      </div>
+      <button type="button" class="lb-close" id="lb-close" aria-label="Tutup">&times;</button>
+    </div>
+
+    <div class="lb-stage" id="lb-stage">
+      <button type="button" class="lb-arrow prev" id="lb-prev" aria-label="Sebelumnya">
+        <i class="ri-arrow-left-s-line"></i>
+      </button>
+      <div id="lb-media-host" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;"></div>
+      <button type="button" class="lb-arrow next" id="lb-next" aria-label="Berikutnya">
+        <i class="ri-arrow-right-s-line"></i>
+      </button>
+    </div>
+
+    <div class="lb-bottom">
+      <button type="button" class="lb-action-btn primary" id="lb-save-btn">
+        <i class="ri-download-2-line"></i> Simpan HD
+      </button>
+      <button type="button" class="lb-action-btn hybrid" id="lb-bundle-btn">
+        <i class="ri-folder-image-line"></i> Paket Sesi Ini
+      </button>
+      <button type="button" class="lb-action-btn" id="lb-share-btn" style="display:none;">
+        <i class="ri-share-forward-line"></i> Share
+      </button>
+    </div>
+  </div>
+
+  <!-- HYBRID SESSION DRAWER (LIHAT SEMUA FILE DARI SESI FOTO INI) -->
+  <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true">
+    <div class="session-drawer" role="dialog" aria-modal="true">
+      <div class="drawer-head">
+        <div>
+          <h3 id="drawer-title">Paket Sesi</h3>
+          <p id="drawer-sub">Memuat semua file sesi ini...</p>
+        </div>
+        <button type="button" class="lb-close" id="drawer-close" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </div>
+  </div>
+
+  <div class="toast-pill" id="toast-pill"></div>
+
+  <script>
+    const BOOT = {
+      scope: <%- JSON.stringify(scopeMeta.scope).replace(/</g, '\\u003c') %>,
+      isEvent: <%- JSON.stringify(Boolean(scopeMeta.isEvent)) %>,
+      activeCat: <%- JSON.stringify(activeCat).replace(/</g, '\\u003c') %>,
+      filters: <%- JSON.stringify(activeFilters).replace(/</g, '\\u003c') %>,
+      counts: <%- JSON.stringify(counts).replace(/</g, '\\u003c') %>,
+      totalSessions: <%= Number(totalSessions || 0) %>,
+      availableHours: <%- JSON.stringify(availableHours).replace(/</g, '\\u003c') %>,
+      initialPage: <%- JSON.stringify(initialPage).replace(/</g, '\\u003c') %>,
+    };
+
+    const CAT_LABELS = {
+      frame: 'Frame',
+      live: 'Live Photo',
+      gif: 'GIF',
+      raw: 'Foto Asli',
+    };
+
+    const IS_IOS =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    const state = {
+      cat: BOOT.activeCat,
+      page: BOOT.initialPage.page,
+      limit: BOOT.initialPage.limit,
+      totalItems: BOOT.initialPage.totalItems,
+      totalPages: BOOT.initialPage.totalPages,
+      items: BOOT.initialPage.items || [],
+      counts: BOOT.counts,
+      totalSessions: BOOT.totalSessions,
+      availableHours: BOOT.availableHours || [],
+      sort: BOOT.filters.sort || 'newest',
+      hour: BOOT.filters.hour || '',
+      q: BOOT.filters.q || '',
+      eventFilter: BOOT.filters.event || '',
+      filterMode: BOOT.filters.filter || 'all',
+      startDate: BOOT.filters.start_date || '',
+      endDate: BOOT.filters.end_date || '',
+      loading: false,
+      lightboxItems: [],
+      lightboxIndex: -1,
+      sessionCache: new Map(),
+    };
+
+    const els = {
+      grid: document.getElementById('photo-grid'),
+      gridAnchor: document.getElementById('grid-anchor'),
+      rangeText: document.getElementById('grid-range-text'),
+      pageBadge: document.getElementById('grid-page-badge'),
+      pgWrap: document.getElementById('pagination-wrap'),
+      pgPages: document.getElementById('pg-pages'),
+      pgSummary: document.getElementById('pg-summary'),
+      btnPrev: document.getElementById('btn-prev-page'),
+      btnNext: document.getElementById('btn-next-page'),
+      hourStrip: document.getElementById('hour-strip'),
+      searchInput: document.getElementById('search-input'),
+      sortSelect: document.getElementById('sort-select'),
+      eventSelect: document.getElementById('event-select'),
+      sessionCountPill: document.getElementById('session-count-pill'),
+      lightbox: document.getElementById('lightbox'),
+      lbTitle: document.getElementById('lb-title'),
+      lbSub: document.getElementById('lb-sub'),
+      lbMediaHost: document.getElementById('lb-media-host'),
+      lbPrev: document.getElementById('lb-prev'),
+      lbNext: document.getElementById('lb-next'),
+      lbSaveBtn: document.getElementById('lb-save-btn'),
+      lbBundleBtn: document.getElementById('lb-bundle-btn'),
+      lbShareBtn: document.getElementById('lb-share-btn'),
+      lbStage: document.getElementById('lb-stage'),
+      drawerBackdrop: document.getElementById('drawer-backdrop'),
+      drawerTitle: document.getElementById('drawer-title'),
+      drawerSub: document.getElementById('drawer-sub'),
+      drawerBody: document.getElementById('drawer-body'),
+      toast: document.getElementById('toast-pill'),
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function buildQueryString(pageOverride) {
+      const p = new URLSearchParams();
+      p.set('cat', state.cat);
+      p.set('page', String(pageOverride || state.page));
+      p.set('limit', String(state.limit));
+      if (state.sort && state.sort !== 'newest') p.set('sort', state.sort);
+      if (state.hour) p.set('hour', state.hour);
+      if (state.q) p.set('q', state.q);
+      if (!BOOT.isEvent && state.eventFilter) p.set('event', state.eventFilter);
+      if (state.filterMode && state.filterMode !== 'all') p.set('filter', state.filterMode);
+      if (state.startDate) p.set('start_date', state.startDate);
+      if (state.endDate) p.set('end_date', state.endDate);
+      return p.toString();
+    }
+
+    function syncBrowserUrl() {
+      const qs = buildQueryString();
+      const basePath = `/gallery/${encodeURIComponent(BOOT.scope)}`;
+      window.history.replaceState(null, '', `${basePath}?${qs}`);
+    }
+
+    function renderCountsAndTabs() {
+      ['frame', 'live', 'gif', 'raw'].forEach((k) => {
+        const cEl = document.getElementById('cnt-' + k);
+        if (cEl) cEl.textContent = String(state.counts[k] || 0);
+      });
+      document.querySelectorAll('#cat-tabs .tab-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.cat === state.cat);
+      });
+      if (els.sessionCountPill) {
+        els.sessionCountPill.innerHTML = `<i class="ri-camera-lens-line"></i><span>${state.totalSessions} Sesi</span>`;
+      }
+    }
+
+    function renderHourChips() {
+      if (!state.availableHours || state.availableHours.length <= 1) {
+        els.hourStrip.style.display = 'none';
+        return;
+      }
+      els.hourStrip.style.display = 'flex';
+      let html = `<button type="button" class="hour-chip ${!state.hour ? 'is-active' : ''}" data-hour="">Semua Jam</button>`;
+      state.availableHours.forEach((h) => {
+        html += `<button type="button" class="hour-chip ${state.hour === h ? 'is-active' : ''}" data-hour="${escapeHtml(h)}">${escapeHtml(h)}:00</button>`;
+      });
+      els.hourStrip.innerHTML = html;
+    }
+
+    function renderSkeletons() {
+      els.grid.className = `photo-grid cat-${state.cat}`;
+      let html = '';
+      for (let i = 0; i < 12; i++) {
+        html += '<div class="skeleton-tile"></div>';
+      }
+      els.grid.innerHTML = html;
+    }
+
+    function renderGrid() {
+      els.grid.className = `photo-grid cat-${state.cat}`;
+
+      if (!state.items || state.items.length === 0) {
+        els.grid.innerHTML = `
+          <div class="empty-state">
+            <i class="ri-image-line"></i>
+            <strong style="color:var(--text-main); display:block; margin-bottom:4px;">Belum ada ${CAT_LABELS[state.cat] || 'media'}</strong>
+            <span>Coba pilih tab kategori lain atau reset filter jam/pencarian.</span>
+          </div>
+        `;
+        els.rangeText.innerHTML = `<strong>0</strong> ${CAT_LABELS[state.cat] || 'file'}`;
+        els.pageBadge.textContent = 'Halaman 1 / 1';
+        renderPagination();
+        return;
+      }
+
+      const startIdx = (state.page - 1) * state.limit + 1;
+      const endIdx = Math.min(state.totalItems, startIdx + state.items.length - 1);
+      els.rangeText.innerHTML = `Menampilkan <strong>${startIdx}–${endIdx}</strong> dari <strong>${state.totalItems}</strong> ${CAT_LABELS[state.cat]}`;
+      els.pageBadge.textContent = `Halaman ${state.page} / ${state.totalPages}`;
+
+      const frag = document.createDocumentFragment();
+      state.items.forEach((item, idx) => {
+        const card = document.createElement('div');
+        card.className = 'media-tile';
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+
+        let inner = '';
+        if (item.cat === 'live') {
+          inner += `<div class="video-poster-fallback"><i class="ri-movie-2-line" style="font-size:24px;"></i><span>LIVE</span></div>`;
+          if (item.thumbUrl) {
+            inner += `<img src="${escapeHtml(item.thumbUrl)}" alt="Live Photo ${escapeHtml(item.short_code)}" loading="lazy" onerror="this.style.display='none'" style="position:relative; z-index:1;" />`;
+          }
+          inner += `<span class="tile-play-badge" style="z-index:2;"><i class="ri-play-fill"></i></span>`;
+          inner += `<span class="tile-top-tag" style="z-index:2;">LIVE</span>`;
+        } else {
+          inner += `<img src="${escapeHtml(item.thumbUrl || item.previewUrl)}" alt="${escapeHtml(item.alias_name)}" loading="lazy" />`;
+          if (item.cat === 'gif') {
+            inner += `<span class="tile-top-tag">GIF</span>`;
+          }
+        }
+
+        const timeTxt = item.time_hm || '';
+        const codeTxt = item.short_code ? `#${item.short_code}` : '';
+        inner += `<div class="tile-bottom-meta" style="z-index:2;"><span>${escapeHtml(timeTxt)}</span><span>${escapeHtml(codeTxt)}</span></div>`;
+
+        card.innerHTML = inner;
+        card.addEventListener('click', () => openLightbox(state.items, idx));
+        frag.appendChild(card);
+      });
+
+      els.grid.innerHTML = '';
+      els.grid.appendChild(frag);
+      renderPagination();
+    }
+
+    function buildPageList(current, total) {
+      if (total <= 7) {
+        return Array.from({ length: total }, (_, i) => i + 1);
+      }
+      const pages = [1];
+      const left = Math.max(2, current - 1);
+      const right = Math.min(total - 1, current + 1);
+      if (left > 2) pages.push('...');
+      for (let i = left; i <= right; i++) pages.push(i);
+      if (right < total - 1) pages.push('...');
+      pages.push(total);
+      return pages;
+    }
+
+    function renderPagination() {
+      const hasAny = state.totalItems > 0;
+      els.pgWrap.style.display = hasAny ? 'flex' : 'none';
+      if (!hasAny) return;
+
+      els.btnPrev.disabled = state.page <= 1 || state.loading;
+      els.btnNext.disabled = state.page >= state.totalPages || state.loading;
+
+      const list = buildPageList(state.page, state.totalPages);
+      els.pgPages.innerHTML = list
+        .map((p) => {
+          if (p === '...') return '<span class="pg-ellipsis">&hellip;</span>';
+          return `<button type="button" class="pg-num-btn ${p === state.page ? 'is-current' : ''}" data-page="${p}">${p}</button>`;
+        })
+        .join('');
+
+      els.pgSummary.textContent = `Halaman ${state.page} dari ${state.totalPages} (${state.totalItems} ${CAT_LABELS[state.cat]})`;
+    }
+
+    async function fetchGalleryPage(targetPage, scrollToTop = false) {
+      state.loading = true;
+      state.page = Math.max(1, targetPage);
+      renderSkeletons();
+      renderPagination();
+
+      try {
+        const qs = buildQueryString(state.page);
+        const res = await fetch(`/api/gallery/${encodeURIComponent(BOOT.scope)}/items?${qs}`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.message || 'Gagal memuat data galeri.');
+        }
+
+        state.cat = data.cat;
+        state.items = data.items || [];
+        state.page = data.page || 1;
+        state.totalItems = data.totalItems || 0;
+        state.totalPages = data.totalPages || 1;
+        state.counts = data.counts || state.counts;
+        state.totalSessions = data.totalSessions || 0;
+        if (Array.isArray(data.availableHours)) {
+          state.availableHours = data.availableHours;
+        }
+
+        syncBrowserUrl();
+        renderCountsAndTabs();
+        renderHourChips();
+        renderGrid();
+
+        if (scrollToTop && els.gridAnchor) {
+          const top = els.gridAnchor.getBoundingClientRect().top + window.scrollY - 76;
+          window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+      } catch (err) {
+        els.grid.innerHTML = `<div class="empty-state"><i class="ri-wifi-off-line"></i><strong>Gagal memuat halaman</strong><span>${escapeHtml(err.message)}</span></div>`;
+      } finally {
+        state.loading = false;
+        renderPagination();
+      }
+    }
+
+    // =========================================================================
+    // LIGHTBOX & SMART SAVE (iOS / ANDROID / DESKTOP)
+    // =========================================================================
+    function getCurrentLightboxItem() {
+      if (state.lightboxIndex < 0 || state.lightboxIndex >= state.lightboxItems.length) return null;
+      return state.lightboxItems[state.lightboxIndex];
+    }
+
+    function renderLightboxContent() {
+      const item = getCurrentLightboxItem();
+      if (!item) return;
+
+      els.lbTitle.innerHTML = `<span>${escapeHtml(CAT_LABELS[item.cat] || 'Media')}</span><span style="opacity:.6; font-weight:600;">${state.lightboxIndex + 1} / ${state.lightboxItems.length}</span>`;
+      const metaParts = [];
+      if (item.time_hm) metaParts.push(item.time_hm + ' WIB');
+      if (item.short_code) metaParts.push('Sesi #' + item.short_code);
+      if (item.event_name && !BOOT.isEvent) metaParts.push(item.event_name);
+      els.lbSub.textContent = metaParts.join(' • ');
+
+      els.lbPrev.disabled = state.lightboxIndex <= 0;
+      els.lbNext.disabled = state.lightboxIndex >= state.lightboxItems.length - 1;
+      els.lbShareBtn.style.display = typeof navigator.share === 'function' ? 'inline-flex' : 'none';
+
+      els.lbMediaHost.innerHTML = '';
+      if (item.cat === 'live') {
+        const video = document.createElement('video');
+        video.src = item.url;
+        video.controls = true;
+        video.autoplay = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.setAttribute('playsinline', '');
+        if (item.thumbUrl) video.poster = item.thumbUrl;
+        els.lbMediaHost.appendChild(video);
+      } else {
+        const img = document.createElement('img');
+        img.src = item.previewUrl || item.url;
+        img.alt = item.alias_name;
+        els.lbMediaHost.appendChild(img);
+      }
+    }
+
+    function openLightbox(itemsList, index) {
+      state.lightboxItems = itemsList || [];
+      state.lightboxIndex = Math.max(0, Math.min(state.lightboxItems.length - 1, index));
+      renderLightboxContent();
+      els.lightbox.classList.add('is-open');
+      els.lightbox.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeLightbox() {
+      const vid = els.lbMediaHost.querySelector('video');
+      if (vid) {
+        try { vid.pause(); } catch (_) {}
+      }
+      els.lbMediaHost.innerHTML = '';
+      els.lightbox.classList.remove('is-open');
+      els.lightbox.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+    }
+
+    async function saveMediaItem(item, preferShareSheet = false) {
+      if (!item) return;
+
+      const isImage = item.cat === 'frame' || item.cat === 'raw';
+      const targetFileName = IS_IOS ? item.ios_alias_name : item.alias_name;
+      const targetMime = IS_IOS ? item.iosMimeType : item.mimeType;
+
+      // Di iOS atau tombol Share: gunakan Web Share API agar bisa langsung "Save Image / Save Video" ke Galeri Foto
+      if ((IS_IOS || preferShareSheet) && navigator.share && navigator.canShare) {
+        try {
+          showToast('Menyiapkan file HD...');
+          const fetchUrl = IS_IOS ? (item.shareUrl || item.url) : item.url;
+          const resp = await fetch(fetchUrl);
+          if (resp.ok) {
+            const blob = await resp.blob();
+            const file = new File([blob], targetFileName, { type: blob.type || targetMime });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({
+                files: [file],
+                title: targetFileName,
+              });
+              return;
+            }
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      // Direct Download CDN (instan di Android & Desktop, 0 beban bandwidth server)
+      const directUrl = IS_IOS && isImage
+        ? `/api/download?url=${encodeURIComponent(item.url)}&ios=1&type=image`
+        : (item.downloadUrl || `/api/download?url=${encodeURIComponent(item.url)}`);
+
+      const a = document.createElement('a');
+      a.href = directUrl;
+      a.download = targetFileName;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('Mengunduh ' + targetFileName);
+    }
+
+    // =========================================================================
+    // HYBRID SESSION DRAWER (OPSI 2: PAKET SESI INI)
+    // =========================================================================
+    async function openSessionBundleDrawer(orderId) {
+      if (!orderId) return;
+      els.drawerTitle.textContent = `Paket Sesi #${String(orderId).slice(-6).toUpperCase()}`;
+      els.drawerSub.textContent = 'Memuat Frame, Live Photo, GIF, & Foto Asli...';
+      els.drawerBody.innerHTML = '<div style="text-align:center; padding:28px; color:#94a3b8;">Mengambil seluruh file sesi...</div>';
+      els.drawerBackdrop.classList.add('is-open');
+      els.drawerBackdrop.setAttribute('aria-hidden', 'false');
+
+      try {
+        let data = state.sessionCache.get(orderId);
+        if (!data) {
+          const res = await fetch(
+            `/api/gallery/${encodeURIComponent(BOOT.scope)}/session/${encodeURIComponent(orderId)}`
+          );
+          data = await res.json();
+          if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Gagal memuat paket sesi.');
+          }
+          state.sessionCache.set(orderId, data);
+        }
+
+        const sess = data.session || {};
+        els.drawerTitle.textContent = `Paket Sesi #${sess.short_code || ''}`;
+        els.drawerSub.textContent = `${sess.created_at_wib ? sess.created_at_wib + ' WIB • ' : ''}${data.totalFiles || 0} file siap disimpan`;
+
+        const groups = [
+          { key: 'frame', label: 'Frame', icon: 'ri-image-2-fill' },
+          { key: 'live', label: 'Live Photo', icon: 'ri-movie-2-fill' },
+          { key: 'gif', label: 'Animasi GIF', icon: 'ri-sparkling-fill' },
+          { key: 'raw', label: 'Foto Asli (HD)', icon: 'ri-camera-3-fill' },
+        ];
+
+        const allSessionItems = [
+          ...(data.bundle.frame || []),
+          ...(data.bundle.live || []),
+          ...(data.bundle.gif || []),
+          ...(data.bundle.raw || []),
+        ];
+
+        els.drawerBody.innerHTML = '';
+
+        groups.forEach((g) => {
+          const list = (data.bundle && data.bundle[g.key]) || [];
+          if (list.length === 0) return;
+
+          const sec = document.createElement('div');
+          sec.innerHTML = `<h4 class="bundle-group-title"><i class="${g.icon}"></i> ${g.label} (${list.length})</h4>`;
+
+          const grid = document.createElement('div');
+          grid.className = 'bundle-grid';
+
+          list.forEach((item, idx) => {
+            const card = document.createElement('div');
+            card.className = 'bundle-card';
+
+            const thumbWrap = document.createElement('div');
+            thumbWrap.className = 'bundle-thumb-wrap';
+            if (item.cat === 'live') {
+              thumbWrap.innerHTML = `
+                <div class="video-poster-fallback"><i class="ri-movie-2-line" style="font-size:20px;"></i></div>
+                ${item.thumbUrl ? `<img src="${escapeHtml(item.thumbUrl)}" loading="lazy" onerror="this.style.display='none'" style="position:relative; z-index:1;" />` : ''}
+                <span class="tile-play-badge" style="width:30px; height:30px; font-size:14px; z-index:2;"><i class="ri-play-fill"></i></span>
+              `;
+            } else {
+              thumbWrap.innerHTML = `<img src="${escapeHtml(item.thumbUrl || item.previewUrl)}" loading="lazy" />`;
+            }
+            thumbWrap.addEventListener('click', () => {
+              closeSessionDrawer();
+              const targetIdx = allSessionItems.findIndex((x) => x.id === item.id);
+              openLightbox(allSessionItems, targetIdx >= 0 ? targetIdx : 0);
+            });
+
+            const foot = document.createElement('div');
+            foot.className = 'bundle-card-foot';
+            foot.innerHTML = `<span class="bundle-card-label">${escapeHtml(g.label)} ${idx + 1}</span>`;
+
+            const dlBtn = document.createElement('button');
+            dlBtn.type = 'button';
+            dlBtn.className = 'bundle-dl-mini';
+            dlBtn.title = 'Simpan HD';
+            dlBtn.innerHTML = '<i class="ri-download-2-line"></i>';
+            dlBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              saveMediaItem(item, false);
+            });
+
+            foot.appendChild(dlBtn);
+            card.appendChild(thumbWrap);
+            card.appendChild(foot);
+            grid.appendChild(card);
+          });
+
+          sec.appendChild(grid);
+          els.drawerBody.appendChild(sec);
+        });
+
+        if (sess.download_page_url) {
+          const linkWrap = document.createElement('div');
+          linkWrap.style.marginTop = '4px';
+          linkWrap.innerHTML = `
+            <a href="${escapeHtml(sess.download_page_url)}" target="_blank" class="lb-action-btn" style="width:100%;">
+              <i class="ri-external-link-line"></i> Buka Halaman Album Satuan Sesi Ini
+            </a>
+          `;
+          els.drawerBody.appendChild(linkWrap);
+        }
+      } catch (err) {
+        els.drawerSub.textContent = 'Gagal memuat data sesi';
+        els.drawerBody.innerHTML = `<div style="text-align:center; padding:24px; color:#fca5a5;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function closeSessionDrawer() {
+      els.drawerBackdrop.classList.remove('is-open');
+      els.drawerBackdrop.setAttribute('aria-hidden', 'true');
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    document.getElementById('cat-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn');
+      if (!btn || state.loading) return;
+      const nextCat = btn.dataset.cat;
+      if (!nextCat || nextCat === state.cat) return;
+      state.cat = nextCat;
+      fetchGalleryPage(1, true);
+    });
+
+    els.hourStrip.addEventListener('click', (e) => {
+      const chip = e.target.closest('.hour-chip');
+      if (!chip || state.loading) return;
+      state.hour = chip.dataset.hour || '';
+      fetchGalleryPage(1, false);
+    });
+
+    els.sortSelect.addEventListener('change', () => {
+      state.sort = els.sortSelect.value;
+      fetchGalleryPage(1, false);
+    });
+
+    if (els.eventSelect) {
+      els.eventSelect.addEventListener('change', () => {
+        state.eventFilter = els.eventSelect.value;
+        state.hour = '';
+        fetchGalleryPage(1, false);
+      });
+    }
+
+    let searchDebounce = null;
+    els.searchInput.addEventListener('input', () => {
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(() => {
+        state.q = els.searchInput.value.trim();
+        fetchGalleryPage(1, false);
+      }, 360);
+    });
+
+    els.btnPrev.addEventListener('click', () => {
+      if (state.page > 1 && !state.loading) fetchGalleryPage(state.page - 1, true);
+    });
+
+    els.btnNext.addEventListener('click', () => {
+      if (state.page < state.totalPages && !state.loading) fetchGalleryPage(state.page + 1, true);
+    });
+
+    els.pgPages.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pg-num-btn');
+      if (!btn || state.loading) return;
+      const p = parseInt(btn.dataset.page, 10);
+      if (p && p !== state.page) fetchGalleryPage(p, true);
+    });
+
+    document.getElementById('lb-close').addEventListener('click', closeLightbox);
+    els.lbPrev.addEventListener('click', () => {
+      if (state.lightboxIndex > 0) {
+        state.lightboxIndex -= 1;
+        renderLightboxContent();
+      }
+    });
+    els.lbNext.addEventListener('click', () => {
+      if (state.lightboxIndex < state.lightboxItems.length - 1) {
+        state.lightboxIndex += 1;
+        renderLightboxContent();
+      }
+    });
+
+    els.lbSaveBtn.addEventListener('click', () => saveMediaItem(getCurrentLightboxItem(), false));
+    els.lbShareBtn.addEventListener('click', () => saveMediaItem(getCurrentLightboxItem(), true));
+    els.lbBundleBtn.addEventListener('click', () => {
+      const cur = getCurrentLightboxItem();
+      if (cur) openSessionBundleDrawer(cur.session_id || cur.order_id);
+    });
+
+    document.getElementById('drawer-close').addEventListener('click', closeSessionDrawer);
+    els.drawerBackdrop.addEventListener('click', (e) => {
+      if (e.target === els.drawerBackdrop) closeSessionDrawer();
+    });
+
+    // Swipe kiri/kanan di Lightbox untuk HP
+    let touchStartX = 0;
+    let touchStartY = 0;
+    els.lbStage.addEventListener('touchstart', (e) => {
+      if (!e.touches || !e.touches[0]) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    els.lbStage.addEventListener('touchend', (e) => {
+      if (!e.changedTouches || !e.changedTouches[0]) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (dx < 0 && state.lightboxIndex < state.lightboxItems.length - 1) {
+          state.lightboxIndex += 1;
+          renderLightboxContent();
+        } else if (dx > 0 && state.lightboxIndex > 0) {
+          state.lightboxIndex -= 1;
+          renderLightboxContent();
+        }
+      }
+    }, { passive: true });
+
+    // Navigasi keyboard (Desktop)
+    document.addEventListener('keydown', (e) => {
+      if (els.drawerBackdrop.classList.contains('is-open')) {
+        if (e.key === 'Escape') closeSessionDrawer();
+        return;
+      }
+      if (!els.lightbox.classList.contains('is-open')) return;
+      if (e.key === 'Escape') closeLightbox();
+      else if (e.key === 'ArrowLeft' && state.lightboxIndex > 0) {
+        state.lightboxIndex -= 1;
+        renderLightboxContent();
+      } else if (e.key === 'ArrowRight' && state.lightboxIndex < state.lightboxItems.length - 1) {
+        state.lightboxIndex += 1;
+        renderLightboxContent();
+      }
+    });
+
+    // Render awal dari data SSR (0 delay saat link baru dibuka)
+    renderCountsAndTabs();
+    renderHourChips();
+    renderGrid();
+  </script>
+</body>
+</html>

@@ -154,5 +154,7 @@ transactionSchema.index({ auto_print_state: 1, createdAt: 1 });
 transactionSchema.index({ status: 1, requires_operator_approval: 1, createdAt: -1 });
 transactionSchema.index({ status: 1, print_url: 1, createdAt: -1 });
 transactionSchema.index({ media_upload_status: 1, media_upload_updated_at: -1 });
+transactionSchema.index({ event_id: 1, status: 1, createdAt: -1 });
+transactionSchema.index({ event_slug: 1, status: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Transaction', transactionSchema);

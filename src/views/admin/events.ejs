@@ -355,10 +355,19 @@
   </div>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
     <% if (activeEvent) { %>
+      <a href="/gallery/<%= encodeURIComponent(activeEvent.slug) %>" target="_blank" class="pb-btn pb-btn-outline" style="background:#fff; color:#0f172a;">
+        <i class="ri-gallery-fill"></i> Galeri Event Ini
+      </a>
+      <button type="button" class="pb-btn pb-btn-outline" style="background:#fff; color:#0f172a;" onclick="copyGalleryLink('/gallery/<%= encodeURIComponent(activeEvent.slug) %>', this)">
+        <i class="ri-link"></i> Salin Link Galeri
+      </button>
       <a href="/admin/vouchers?event_id=<%= activeEvent._id %>#evoucher-studio" class="pb-btn pb-btn-outline" style="background:#fff; color:#0f172a;">
         <i class="ri-ticket-2-fill"></i> E-Voucher Event Ini
       </a>
     <% } %>
+    <a href="/gallery/all" target="_blank" class="pb-btn pb-btn-outline" style="background:#f8fafc; color:#0f172a;">
+      <i class="ri-layout-grid-fill"></i> Galeri Keseluruhan
+    </a>
     <a href="/admin/events#event-editor-form" class="pb-btn pb-btn-green">
       <i class="ri-add-circle-line"></i> Buat Event Baru
     </a>
@@ -431,6 +440,12 @@
           <a href="/admin/events?edit=<%= ev._id %>#event-editor-form" class="ev-sm-btn" style="background:#e0f2fe; color:#0369a1;">
             <i class="ri-edit-line"></i> Edit
           </a>
+          <a href="/gallery/<%= encodeURIComponent(ev.slug) %>" target="_blank" class="ev-sm-btn" style="background:#dcfce7; color:#166534;">
+            <i class="ri-gallery-line"></i> Galeri
+          </a>
+          <button type="button" class="ev-sm-btn" style="background:#ede9fe; color:#5b21b6;" onclick="copyGalleryLink('/gallery/<%= encodeURIComponent(ev.slug) %>', this)">
+            <i class="ri-link"></i> Salin Link
+          </button>
           <a href="/admin/vouchers?event_id=<%= ev._id %>#evoucher-studio" class="ev-sm-btn" style="background:#ffedd5; color:#9a3412;">
             <i class="ri-ticket-2-line"></i> E-Voucher
           </a>
@@ -1483,7 +1498,33 @@
       pendingUploadTargetId = null;
     }
   });
-
+  
+  async function copyGalleryLink(relPath, btnEl) {
+    const fullUrl = window.location.origin + relPath;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(fullUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = fullUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      if (btnEl) {
+        const origHtml = btnEl.innerHTML;
+        btnEl.innerHTML = '<i class="ri-check-line"></i> Tersalin!';
+        setTimeout(() => { btnEl.innerHTML = origHtml; }, 1800);
+      }
+    } catch (_) {
+      window.prompt('Salin link galeri event ini:', fullUrl);
+    }
+  }
+  
   async function deleteEvent(id, name) {
     if (!confirm(`Hapus profil event "${name}"? Transaksi lama tetap aman di Rekap Penjualan.`)) return;
     try {
