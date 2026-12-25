@@ -130,19 +130,6 @@
       flex-wrap: wrap;
     }
 
-    .stat-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 6px 11px;
-      border-radius: 99px;
-      font-size: 12px;
-      font-weight: 700;
-      background: var(--surface-soft);
-      border: 1px solid var(--border);
-      color: var(--text-main);
-    }
-
     .ig-btn {
       display: inline-flex;
       align-items: center;
@@ -900,10 +887,6 @@
       </div>
 
       <div class="ev-header-actions">
-        <span class="stat-pill" id="session-count-pill">
-          <i class="ri-camera-lens-line"></i>
-          <span><%= totalSessions %> Sesi</span>
-        </span>
         <% if (dlTheme.show_instagram_btn !== false && dlTheme.instagram_url) { %>
           <a class="ig-btn" href="<%= dlTheme.instagram_url %>" target="_blank" rel="noopener">
             <i class="ri-instagram-line"></i>
@@ -1068,7 +1051,6 @@
       activeCat: <%- JSON.stringify(activeCat).replace(/</g, '\\u003c') %>,
       filters: <%- JSON.stringify(activeFilters).replace(/</g, '\\u003c') %>,
       counts: <%- JSON.stringify(counts).replace(/</g, '\\u003c') %>,
-      totalSessions: <%= Number(totalSessions || 0) %>,
       availableHours: <%- JSON.stringify(availableHours).replace(/</g, '\\u003c') %>,
       initialPage: <%- JSON.stringify(initialPage).replace(/</g, '\\u003c') %>,
     };
@@ -1092,7 +1074,6 @@
       totalPages: BOOT.initialPage.totalPages,
       items: BOOT.initialPage.items || [],
       counts: BOOT.counts,
-      totalSessions: BOOT.totalSessions,
       availableHours: BOOT.availableHours || [],
       sort: BOOT.filters.sort || 'newest',
       hour: BOOT.filters.hour || '',
@@ -1121,7 +1102,6 @@
       searchInput: document.getElementById('search-input'),
       sortSelect: document.getElementById('sort-select'),
       eventSelect: document.getElementById('event-select'),
-      sessionCountPill: document.getElementById('session-count-pill'),
       lightbox: document.getElementById('lightbox'),
       lbTitle: document.getElementById('lb-title'),
       lbSub: document.getElementById('lb-sub'),
@@ -1184,9 +1164,6 @@
       document.querySelectorAll('#cat-tabs .tab-btn').forEach((btn) => {
         btn.classList.toggle('is-active', btn.dataset.cat === state.cat);
       });
-      if (els.sessionCountPill) {
-        els.sessionCountPill.innerHTML = `<i class="ri-camera-lens-line"></i><span>${state.totalSessions} Sesi</span>`;
-      }
     }
 
     function renderHourChips() {
@@ -1322,7 +1299,6 @@
         state.totalItems = data.totalItems || 0;
         state.totalPages = data.totalPages || 1;
         state.counts = data.counts || state.counts;
-        state.totalSessions = data.totalSessions || 0;
         if (Array.isArray(data.availableHours)) {
           state.availableHours = data.availableHours;
         }
